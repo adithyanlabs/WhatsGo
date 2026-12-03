@@ -1,0 +1,372 @@
+# filippo.io/edwards25519 v1.2.0
+## explicit; go 1.24.0
+filippo.io/edwards25519
+filippo.io/edwards25519/field
+# github.com/beeper/argo-go v1.1.2
+## explicit; go 1.23.0
+github.com/beeper/argo-go/block
+github.com/beeper/argo-go/codec
+github.com/beeper/argo-go/header
+github.com/beeper/argo-go/internal/util
+github.com/beeper/argo-go/label
+github.com/beeper/argo-go/pkg/bitset
+github.com/beeper/argo-go/pkg/buf
+github.com/beeper/argo-go/pkg/varint
+github.com/beeper/argo-go/wire
+github.com/beeper/argo-go/wirecodec
+# github.com/coder/websocket v1.8.15
+## explicit; go 1.23
+github.com/coder/websocket
+github.com/coder/websocket/internal/bpool
+github.com/coder/websocket/internal/errd
+github.com/coder/websocket/internal/util
+github.com/coder/websocket/internal/wsjs
+# github.com/dustin/go-humanize v1.1.0
+## explicit; go 1.21
+github.com/dustin/go-humanize
+# github.com/elliotchance/orderedmap/v3 v3.1.0
+## explicit; go 1.23.0
+github.com/elliotchance/orderedmap/v3
+# github.com/google/uuid v1.6.0
+## explicit
+github.com/google/uuid
+# github.com/hajimehoshi/go-mp3 v0.3.4
+## explicit; go 1.14
+github.com/hajimehoshi/go-mp3
+github.com/hajimehoshi/go-mp3/internal/bits
+github.com/hajimehoshi/go-mp3/internal/consts
+github.com/hajimehoshi/go-mp3/internal/frame
+github.com/hajimehoshi/go-mp3/internal/frameheader
+github.com/hajimehoshi/go-mp3/internal/huffman
+github.com/hajimehoshi/go-mp3/internal/imdct
+github.com/hajimehoshi/go-mp3/internal/maindata
+github.com/hajimehoshi/go-mp3/internal/sideinfo
+# github.com/mattn/go-colorable v0.1.14
+## explicit; go 1.18
+github.com/mattn/go-colorable
+# github.com/mattn/go-isatty v0.0.24
+## explicit; go 1.20
+github.com/mattn/go-isatty
+# github.com/ncruces/go-strftime v1.1.0
+## explicit; go 1.24
+github.com/ncruces/go-strftime
+# github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab
+## explicit; go 1.17
+github.com/petermattis/goid
+# github.com/pion/datachannel v1.6.0
+## explicit; go 1.21
+github.com/pion/datachannel
+# github.com/pion/dtls/v3 v3.1.2
+## explicit; go 1.24.0
+github.com/pion/dtls/v3
+github.com/pion/dtls/v3/internal/ciphersuite
+github.com/pion/dtls/v3/internal/ciphersuite/types
+github.com/pion/dtls/v3/internal/closer
+github.com/pion/dtls/v3/internal/net
+github.com/pion/dtls/v3/internal/net/udp
+github.com/pion/dtls/v3/internal/util
+github.com/pion/dtls/v3/pkg/crypto/ccm
+github.com/pion/dtls/v3/pkg/crypto/ciphersuite
+github.com/pion/dtls/v3/pkg/crypto/clientcertificate
+github.com/pion/dtls/v3/pkg/crypto/elliptic
+github.com/pion/dtls/v3/pkg/crypto/hash
+github.com/pion/dtls/v3/pkg/crypto/prf
+github.com/pion/dtls/v3/pkg/crypto/selfsign
+github.com/pion/dtls/v3/pkg/crypto/signature
+github.com/pion/dtls/v3/pkg/crypto/signaturehash
+github.com/pion/dtls/v3/pkg/net
+github.com/pion/dtls/v3/pkg/protocol
+github.com/pion/dtls/v3/pkg/protocol/alert
+github.com/pion/dtls/v3/pkg/protocol/extension
+github.com/pion/dtls/v3/pkg/protocol/handshake
+github.com/pion/dtls/v3/pkg/protocol/recordlayer
+# github.com/pion/logging v0.2.4
+## explicit; go 1.20
+github.com/pion/logging
+# github.com/pion/opus v0.1.0
+## explicit; go 1.24.0
+github.com/pion/opus
+github.com/pion/opus/internal/bitdepth
+github.com/pion/opus/internal/celt
+github.com/pion/opus/internal/rangecoding
+github.com/pion/opus/internal/resample/silk
+github.com/pion/opus/internal/silk
+github.com/pion/opus/internal/slicetools
+github.com/pion/opus/pkg/oggreader
+# github.com/pion/randutil v0.1.0
+## explicit; go 1.14
+github.com/pion/randutil
+# github.com/pion/sctp v1.9.4
+## explicit; go 1.24.0
+github.com/pion/sctp
+# github.com/pion/transport/v4 v4.0.1
+## explicit; go 1.21
+github.com/pion/transport/v4/deadline
+github.com/pion/transport/v4/netctx
+github.com/pion/transport/v4/replaydetector
+# github.com/polymorfa/hypermeow v0.0.0-20261125063645-23c739686dfb
+## explicit; go 1.26.0
+github.com/polymorfa/hypermeow
+github.com/polymorfa/hypermeow/appstate
+github.com/polymorfa/hypermeow/appstate/lthash
+github.com/polymorfa/hypermeow/argo
+github.com/polymorfa/hypermeow/binary
+github.com/polymorfa/hypermeow/binary/token
+github.com/polymorfa/hypermeow/mex
+github.com/polymorfa/hypermeow/proto
+github.com/polymorfa/hypermeow/proto/armadilloutil
+github.com/polymorfa/hypermeow/proto/instamadilloAddMessage
+github.com/polymorfa/hypermeow/proto/instamadilloCoreTypeActionLog
+github.com/polymorfa/hypermeow/proto/instamadilloCoreTypeAdminMessage
+github.com/polymorfa/hypermeow/proto/instamadilloCoreTypeCollection
+github.com/polymorfa/hypermeow/proto/instamadilloCoreTypeLink
+github.com/polymorfa/hypermeow/proto/instamadilloCoreTypeMedia
+github.com/polymorfa/hypermeow/proto/instamadilloCoreTypeText
+github.com/polymorfa/hypermeow/proto/instamadilloDeleteMessage
+github.com/polymorfa/hypermeow/proto/instamadilloSupplementMessage
+github.com/polymorfa/hypermeow/proto/instamadilloTransportPayload
+github.com/polymorfa/hypermeow/proto/instamadilloXmaContentRef
+github.com/polymorfa/hypermeow/proto/waAICommon
+github.com/polymorfa/hypermeow/proto/waAICommonDeprecated
+github.com/polymorfa/hypermeow/proto/waAdv
+github.com/polymorfa/hypermeow/proto/waAea
+github.com/polymorfa/hypermeow/proto/waArmadilloApplication
+github.com/polymorfa/hypermeow/proto/waArmadilloXMA
+github.com/polymorfa/hypermeow/proto/waCert
+github.com/polymorfa/hypermeow/proto/waChatLockSettings
+github.com/polymorfa/hypermeow/proto/waCommon
+github.com/polymorfa/hypermeow/proto/waCompanionReg
+github.com/polymorfa/hypermeow/proto/waConsumerApplication
+github.com/polymorfa/hypermeow/proto/waDeviceCapabilities
+github.com/polymorfa/hypermeow/proto/waE2E
+github.com/polymorfa/hypermeow/proto/waFingerprint
+github.com/polymorfa/hypermeow/proto/waHistorySync
+github.com/polymorfa/hypermeow/proto/waLidMigrationSyncPayload
+github.com/polymorfa/hypermeow/proto/waMediaTransport
+github.com/polymorfa/hypermeow/proto/waMmsRetry
+github.com/polymorfa/hypermeow/proto/waMsgApplication
+github.com/polymorfa/hypermeow/proto/waMsgTransport
+github.com/polymorfa/hypermeow/proto/waMultiDevice
+github.com/polymorfa/hypermeow/proto/waServerSync
+github.com/polymorfa/hypermeow/proto/waStatusAttributions
+github.com/polymorfa/hypermeow/proto/waSyncAction
+github.com/polymorfa/hypermeow/proto/waSyncdSnapshotRecovery
+github.com/polymorfa/hypermeow/proto/waUserPassword
+github.com/polymorfa/hypermeow/proto/waVnameCert
+github.com/polymorfa/hypermeow/proto/waWa6
+github.com/polymorfa/hypermeow/proto/waWeb
+github.com/polymorfa/hypermeow/socket
+github.com/polymorfa/hypermeow/store
+github.com/polymorfa/hypermeow/store/sqlstore
+github.com/polymorfa/hypermeow/store/sqlstore/upgrades
+github.com/polymorfa/hypermeow/types
+github.com/polymorfa/hypermeow/types/events
+github.com/polymorfa/hypermeow/util/cbcutil
+github.com/polymorfa/hypermeow/util/gcmutil
+github.com/polymorfa/hypermeow/util/hkdfutil
+github.com/polymorfa/hypermeow/util/keys
+github.com/polymorfa/hypermeow/util/log
+# github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20260806162910-a2adef2e8a11
+## explicit; go 1.25.0
+github.com/polymorfa/libsignal-protocol-go/cipher
+github.com/polymorfa/libsignal-protocol-go/ecc
+github.com/polymorfa/libsignal-protocol-go/groups
+github.com/polymorfa/libsignal-protocol-go/groups/ratchet
+github.com/polymorfa/libsignal-protocol-go/groups/state/record
+github.com/polymorfa/libsignal-protocol-go/groups/state/store
+github.com/polymorfa/libsignal-protocol-go/kdf
+github.com/polymorfa/libsignal-protocol-go/keys/chain
+github.com/polymorfa/libsignal-protocol-go/keys/identity
+github.com/polymorfa/libsignal-protocol-go/keys/message
+github.com/polymorfa/libsignal-protocol-go/keys/prekey
+github.com/polymorfa/libsignal-protocol-go/keys/root
+github.com/polymorfa/libsignal-protocol-go/keys/session
+github.com/polymorfa/libsignal-protocol-go/logger
+github.com/polymorfa/libsignal-protocol-go/protocol
+github.com/polymorfa/libsignal-protocol-go/ratchet
+github.com/polymorfa/libsignal-protocol-go/serialize
+github.com/polymorfa/libsignal-protocol-go/session
+github.com/polymorfa/libsignal-protocol-go/signalerror
+github.com/polymorfa/libsignal-protocol-go/state/record
+github.com/polymorfa/libsignal-protocol-go/state/store
+github.com/polymorfa/libsignal-protocol-go/util/bytehelper
+github.com/polymorfa/libsignal-protocol-go/util/errorhelper
+github.com/polymorfa/libsignal-protocol-go/util/keyhelper
+github.com/polymorfa/libsignal-protocol-go/util/medium
+github.com/polymorfa/libsignal-protocol-go/util/optional
+# github.com/purpshell/meowcaller v0.0.0-20260906234207-c48c3e2a243c
+## explicit; go 1.25.0
+github.com/purpshell/meowcaller
+github.com/purpshell/meowcaller/diag
+github.com/purpshell/meowcaller/mlow
+github.com/purpshell/meowcaller/relay
+github.com/purpshell/meowcaller/rtp
+github.com/purpshell/meowcaller/signaling
+github.com/purpshell/meowcaller/srtp
+github.com/purpshell/meowcaller/stun
+github.com/purpshell/meowcaller/util
+# github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+## explicit; go 1.12
+github.com/remyoudompheng/bigfft
+# github.com/rs/zerolog v1.35.1
+## explicit; go 1.23
+github.com/rs/zerolog
+github.com/rs/zerolog/internal/cbor
+github.com/rs/zerolog/internal/json
+github.com/rs/zerolog/log
+# github.com/vektah/gqlparser/v2 v2.5.27
+## explicit; go 1.22
+github.com/vektah/gqlparser/v2/ast
+# go.mau.fi/util v0.11.1
+## explicit; go 1.26.0
+go.mau.fi/util/dbutil
+go.mau.fi/util/exbytes
+go.mau.fi/util/exerrors
+go.mau.fi/util/exhttp
+go.mau.fi/util/exmaps
+go.mau.fi/util/exslices
+go.mau.fi/util/exstrings
+go.mau.fi/util/exsync
+go.mau.fi/util/exzerolog
+go.mau.fi/util/fallocate
+go.mau.fi/util/jsonbytes
+go.mau.fi/util/jsontime
+go.mau.fi/util/ptr
+go.mau.fi/util/random
+go.mau.fi/util/retryafter
+# golang.org/x/crypto v0.59.0
+## explicit; go 1.26.0
+golang.org/x/crypto/cryptobyte
+golang.org/x/crypto/cryptobyte/asn1
+golang.org/x/crypto/curve25519
+golang.org/x/crypto/hkdf
+golang.org/x/crypto/pbkdf2
+# golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4
+## explicit; go 1.26.0
+golang.org/x/exp/constraints
+# golang.org/x/mobile v0.0.0-20261011034528-197770444867
+## explicit; go 1.26.0
+golang.org/x/mobile/bind
+golang.org/x/mobile/bind/java
+golang.org/x/mobile/bind/objc
+golang.org/x/mobile/bind/seq
+golang.org/x/mobile/cmd/gobind
+golang.org/x/mobile/internal/importers
+golang.org/x/mobile/internal/importers/java
+golang.org/x/mobile/internal/importers/objc
+golang.org/x/mobile/internal/mobileinit
+# golang.org/x/mod v0.43.0
+## explicit; go 1.26.0
+golang.org/x/mod/semver
+# golang.org/x/net v0.62.0
+## explicit; go 1.26.0
+golang.org/x/net/http/httpguts
+golang.org/x/net/http2
+golang.org/x/net/http2/hpack
+golang.org/x/net/idna
+golang.org/x/net/internal/httpcommon
+golang.org/x/net/internal/httpsfv
+golang.org/x/net/internal/socks
+golang.org/x/net/proxy
+# golang.org/x/sync v0.25.0
+## explicit; go 1.26.0
+golang.org/x/sync/errgroup
+golang.org/x/sync/semaphore
+# golang.org/x/sys v0.50.0
+## explicit; go 1.26.0
+golang.org/x/sys/cpu
+golang.org/x/sys/unix
+golang.org/x/sys/windows
+# golang.org/x/text v0.44.0
+## explicit; go 1.26.0
+golang.org/x/text/secure/bidirule
+golang.org/x/text/transform
+golang.org/x/text/unicode/bidi
+golang.org/x/text/unicode/norm
+# golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a
+## explicit; go 1.26.0
+golang.org/x/tools/go/ast/edge
+golang.org/x/tools/go/ast/inspector
+golang.org/x/tools/go/gcexportdata
+golang.org/x/tools/go/packages
+golang.org/x/tools/go/types/objectpath
+golang.org/x/tools/internal/event
+golang.org/x/tools/internal/event/core
+golang.org/x/tools/internal/event/keys
+golang.org/x/tools/internal/event/label
+golang.org/x/tools/internal/gcimporter
+golang.org/x/tools/internal/gocommand
+golang.org/x/tools/internal/moremaps
+golang.org/x/tools/internal/packagesinternal
+golang.org/x/tools/internal/pkgbits
+golang.org/x/tools/internal/stdlib
+golang.org/x/tools/internal/typesinternal
+golang.org/x/tools/internal/versions
+# google.golang.org/protobuf v1.36.12
+## explicit; go 1.23
+google.golang.org/protobuf/encoding/prototext
+google.golang.org/protobuf/encoding/protowire
+google.golang.org/protobuf/internal/descfmt
+google.golang.org/protobuf/internal/descopts
+google.golang.org/protobuf/internal/detrand
+google.golang.org/protobuf/internal/editiondefaults
+google.golang.org/protobuf/internal/encoding/defval
+google.golang.org/protobuf/internal/encoding/messageset
+google.golang.org/protobuf/internal/encoding/tag
+google.golang.org/protobuf/internal/encoding/text
+google.golang.org/protobuf/internal/errors
+google.golang.org/protobuf/internal/filedesc
+google.golang.org/protobuf/internal/filetype
+google.golang.org/protobuf/internal/flags
+google.golang.org/protobuf/internal/genid
+google.golang.org/protobuf/internal/impl
+google.golang.org/protobuf/internal/order
+google.golang.org/protobuf/internal/pragma
+google.golang.org/protobuf/internal/protolazy
+google.golang.org/protobuf/internal/set
+google.golang.org/protobuf/internal/strs
+google.golang.org/protobuf/internal/version
+google.golang.org/protobuf/proto
+google.golang.org/protobuf/reflect/protoreflect
+google.golang.org/protobuf/reflect/protoregistry
+google.golang.org/protobuf/runtime/protoiface
+google.golang.org/protobuf/runtime/protoimpl
+# modernc.org/libc v1.80.1
+## explicit; go 1.26.0
+modernc.org/libc
+modernc.org/libc/errno
+modernc.org/libc/fcntl
+modernc.org/libc/fts
+modernc.org/libc/grp
+modernc.org/libc/honnef.co/go/netdb
+modernc.org/libc/langinfo
+modernc.org/libc/limits
+modernc.org/libc/netdb
+modernc.org/libc/netinet/in
+modernc.org/libc/poll
+modernc.org/libc/pthread
+modernc.org/libc/pwd
+modernc.org/libc/signal
+modernc.org/libc/stdio
+modernc.org/libc/stdlib
+modernc.org/libc/sys/socket
+modernc.org/libc/sys/stat
+modernc.org/libc/sys/types
+modernc.org/libc/termios
+modernc.org/libc/time
+modernc.org/libc/unistd
+modernc.org/libc/utime
+modernc.org/libc/uuid
+modernc.org/libc/uuid/uuid
+modernc.org/libc/wctype
+# modernc.org/mathutil v1.7.1
+## explicit; go 1.21
+modernc.org/mathutil
+# modernc.org/memory v1.12.1
+## explicit; go 1.23.0
+modernc.org/memory
+# modernc.org/sqlite v1.62.0
+## explicit; go 1.26.0
+modernc.org/sqlite
+modernc.org/sqlite/lib
+modernc.org/sqlite/vtab
