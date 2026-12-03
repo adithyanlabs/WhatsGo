@@ -37,7 +37,6 @@ object AboutInfo {
     // Add a person's other links here, for example: instagram = "https://instagram.com/name"
     val creator = Contributor("Adithyan", R.string.about_lead_developer, github = "adithyanlabs", telegram = TELEGRAM_URL)
     val collaborators = listOf(
-        Contributor("Shijil", R.string.about_role_tester_sponsor, github = "mask-sir"),
-        Contributor("Adithyancoder", R.string.about_role_tester, github = "Adithyancoder")
+        Contributor("Shijil", R.string.about_role_tester_sponsor, github = "mask-sir")
     )
 }

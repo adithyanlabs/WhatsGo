@@ -1201,7 +1201,6 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="about_upi_copy">Copy UPI ID</string>
     <string name="about_upi_copied">UPI ID copied</string>
     <string name="about_no_upi_app">No UPI app found. Copy the ID instead.</string>
-    <string name="about_role_tester">Tester</string>
     <string name="about_role_tester_sponsor">Tester and sponsor</string>
     <string name="about_copyright">Copyright © 2026 Adithyan</string>
     <string name="about_creator">Creator</string>
