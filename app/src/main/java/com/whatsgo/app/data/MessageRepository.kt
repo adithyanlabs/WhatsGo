@@ -38,7 +38,8 @@ class MessageRepository(
         val dao = db.messageDao()
         val message = dao.getById(localId)
             ?: return Result.failure(IllegalArgumentException("Message not found"))
-        dao.setStatus(localId, "sending")
+        // a second tap while it is going out must not send it twice
+        if (dao.claimRetry(localId) == 0) return Result.success(Unit)
         return deliver(message)
     }
 

@@ -258,6 +258,7 @@ class ChatSession(
     /** Panel stickers whose files can no longer be had; the panel leaves them out. */
     val goneStickers: StateFlow<Set<String>> = _goneStickers.asStateFlow()
 
+    private val retrying: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val subscribed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     @Volatile private var watchedJid: String? = null
     private val presenceMutex = kotlinx.coroutines.sync.Mutex()
@@ -1878,7 +1879,7 @@ class ChatSession(
     fun cancelAllUploads() { _uploadProgress.value.keys.toList().forEach { cancelSend(it) } }
 
     fun retrySend(messageId: String) {
-        if (!messageId.startsWith("local_")) return
+        if (!messageId.startsWith("local_") || !retrying.add(messageId)) return
         scope.launch {
             val e = db.messageDao().getById(messageId) ?: return@launch
             if (e.isForwarded) client.markForwarded(messageId)
@@ -1891,7 +1892,7 @@ class ChatSession(
                     _events.tryEmit(LoginEvent.Error(it.message ?: "retry_failed"))
                 }
             } finally { _uploadProgress.update { it - messageId } }
-        }
+        }.invokeOnCompletion { retrying.remove(messageId) }
     }
 
     private fun enqueueMedia(quote: Quote?, entity: MessageEntity): Boolean {
