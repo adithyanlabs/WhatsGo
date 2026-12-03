@@ -1,5 +1,9 @@
 package com.whatsgo.app
 
+import kotlinx.coroutines.withContext
+import com.whatsgo.app.core.crash.shareCrashLog
+import com.whatsgo.app.core.crash.CrashLog
+import com.whatsgo.app.core.ChatSession
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
@@ -90,7 +94,34 @@ class MainActivity : ComponentActivity() {
     private fun updatePresence(available: Boolean) {
         presenceJob?.cancel()
         presenceJob = lifecycleScope.launch(Dispatchers.IO) {
-            getSession(applicationContext).setAppForeground(available)
+            // a failure to open the engine is reported by openSession
+            runCatching { getSession(applicationContext) }.getOrNull()?.setAppForeground(available)
+        }
+    }
+
+    /** Opens the engine off the main thread, then shows the app, or what went wrong. */
+    private fun openSession(themeViewModel: ThemeViewModel) {
+        val open = appContainer(this).sessionManager.opened()
+        // already open, as after a rotation: show at once so saved state is restored
+        if (open != null) return showApp(themeViewModel, open)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { getSession(applicationContext) } }
+            result.fold(
+                onSuccess = { showApp(themeViewModel, it) },
+                onFailure = { error ->
+                    CrashLog.logUncaught(applicationContext, "startup", error)
+                    setContent {
+                        ChatAppTheme(themeViewModel = themeViewModel) {
+                            Surface(Modifier.fillMaxSize()) {
+                                StartupFailedScreen(
+                                    onRetry = { openSession(themeViewModel) },
+                                    onShareLog = { shareCrashLog(this@MainActivity) }
+                                )
+                            }
+                        }
+                    }
+                }
+            )
         }
     }
 
@@ -104,7 +135,6 @@ class MainActivity : ComponentActivity() {
             themeReady = true
         }
         enableEdgeToEdge()
-        CallManager.attach(applicationContext)
         lifecycleScope.launch {
             CallManager.state.collect { call ->
                 // a call has the speaker to itself
@@ -123,9 +153,13 @@ class MainActivity : ComponentActivity() {
         handleCallIntent(intent)
         handleInstallIntent(intent)
         lifecycleScope.launch(Dispatchers.Default) { PhoneFormatter.warmUp(applicationContext) }
+        openSession(themeViewModel)
+    }
+
+    private fun showApp(themeViewModel: ThemeViewModel, session: ChatSession) {
+        CallManager.attach(applicationContext, session)
         setContent {
             val context = LocalContext.current
-            val session = remember { getSession(context) }
             val updateViewModel: UpdateViewModel = appViewModel()
             var loggedIn by remember { mutableStateOf(session.isLoggedIn()) }
             val scope = rememberCoroutineScope()

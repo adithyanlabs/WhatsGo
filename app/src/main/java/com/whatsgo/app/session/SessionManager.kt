@@ -35,6 +35,9 @@ class SessionManager(private val context: Context, private val container: AppCon
     private var connectionJob: Job? = null
     private var eventsJob: Job? = null
 
+    /** The session if one is open, without opening it. */
+    fun opened(): ChatSession? = current
+
     fun get(): ChatSession = current ?: synchronized(this) {
         current ?: ChatSession(
             File(context.filesDir, "whatsgo.db").absolutePath,

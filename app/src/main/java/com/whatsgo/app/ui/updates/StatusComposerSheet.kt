@@ -170,7 +170,7 @@ fun StatusComposerSheet(
     var posted by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         onDispose {
-            recorder.stop()?.let { File(it.path).delete() }
+            recorder.cancel()
             if (!posted) {
                 latestVoice?.let { File(it.path).delete() }
                 latestEdit?.let { File(it).delete() }
@@ -180,8 +180,10 @@ fun StatusComposerSheet(
     fun stopRecording() {
         if (!recording) return
         recording = false
-        val result = recorder.stop()
-        if (result != null && result.seconds >= 1) voice = result else result?.let { File(it.path).delete() }
+        scope.launch {
+            val result = recorder.stop()
+            if (result != null && result.seconds >= 1) voice = result else result?.let { File(it.path).delete() }
+        }
     }
     fun startRecording() {
         voice?.let { File(it.path).delete() }

@@ -102,9 +102,7 @@ func (c *Client) syncOwnNameIfMissing() {
 	if !c.ownNameSyncStarted.CompareAndSwap(false, true) {
 		return
 	}
-	c.background.Add(1)
-	go func() {
-		defer c.background.Done()
+	c.goBackground("own name sync", func() {
 		ctx, cancel := c.operationContext(60 * time.Second)
 		defer cancel()
 		if err := c.inner.FetchAppState(ctx, appstate.WAPatchCriticalBlock, true, false); err != nil {
@@ -116,7 +114,7 @@ func (c *Client) syncOwnNameIfMissing() {
 				c.emit(func() { c.cb.OnOwnName(name) })
 			}
 		}
-	}()
+	})
 }
 
 func (c *Client) GetOwnJID() string {

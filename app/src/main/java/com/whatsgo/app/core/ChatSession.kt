@@ -1,5 +1,7 @@
 package com.whatsgo.app.core
 
+import com.whatsgo.app.core.crash.CrashLog
+import kotlinx.coroutines.CoroutineExceptionHandler
 import com.whatsgo.app.ui.chat.LinkPreview
 import com.whatsgo.app.core.db.LinkPreviewEntity
 import android.util.Base64
@@ -167,10 +169,12 @@ class ChatSession(
 
     /** Finished calls, newest first. Written by CallManager. */
     val callLog get() = db.callLogDao()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** An unexpected error in one piece of background work is recorded, not fatal. */
+    private val errors = CoroutineExceptionHandler { _, error -> CrashLog.logUncaught(appContext, "ChatSession", error) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + errors)
     /** Group changes in the order the engine reported them. */
     private val groupChanges = Channel<Triple<String, String, Long>>(Channel.UNLIMITED)
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + errors)
     private val wipeMutex = Mutex()
     private val userLogoutStarted = AtomicBoolean(false)
     private var wiped = false

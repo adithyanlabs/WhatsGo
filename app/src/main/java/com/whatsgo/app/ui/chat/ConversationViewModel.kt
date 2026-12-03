@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.chat
 
+import kotlinx.coroutines.NonCancellable
 import com.whatsgo.app.core.RECEIPTS_ON_REPLY_KEY
 import com.whatsgo.app.core.PendingReceipts
 import com.whatsgo.app.core.audioSaveName
@@ -1555,13 +1556,17 @@ class ConversationViewModel(
         recordTimerJob = null
         _recording.value = false
         val chatJid = currentChatJid
-        val result = recorder.stop()
         if (chatJid.isNotEmpty()) session.sendPausedDetached(chatJid, "audio")
-        if (result == null) return
-        if (send && result.seconds >= 1 && chatJid.isNotEmpty()) {
-            session.sendAudioMessage(chatJid, result.path, result.seconds, result.waveform, takeQuote(), viewOnce = viewOnce)
-        } else {
-            File(result.path).delete()
+        if (!send) return recorder.cancel()
+        // finished even if the screen goes away: the person asked for it to be sent
+        viewModelScope.launch(Dispatchers.Main.immediate + NonCancellable) {
+            val result = recorder.stop() ?: return@launch
+            if (result.seconds >= 1 && chatJid.isNotEmpty()) {
+                val quote = if (currentChatJid == chatJid) takeQuote() else null
+                session.sendAudioMessage(chatJid, result.path, result.seconds, result.waveform, quote, viewOnce = viewOnce)
+            } else {
+                File(result.path).delete()
+            }
         }
     }
 

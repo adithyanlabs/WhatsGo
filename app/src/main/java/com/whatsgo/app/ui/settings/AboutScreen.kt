@@ -1,5 +1,8 @@
 package com.whatsgo.app.ui.settings
 
+import com.whatsgo.app.core.crash.shareCrashLog
+import com.whatsgo.app.core.crash.CrashLog
+import androidx.compose.material.icons.filled.BugReport
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -156,6 +159,21 @@ internal fun AboutContent() {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             others.forEachIndexed { i, person ->
                 PersonRow(person, index = i, count = others.size, onClick = { openLogin = person.github })
+            }
+        }
+
+        if (remember { CrashLog.file(context).exists() }) {
+            Spacer(Modifier.height(16.dp))
+            GroupedItem(onClick = { shareCrashLog(context) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TonalIcon(Icons.Filled.BugReport)
+                    Spacer(Modifier.width(14.dp))
+                    RowText(
+                        stringResource(R.string.share_crash_log),
+                        stringResource(R.string.share_crash_log_body),
+                        Modifier.weight(1f)
+                    )
+                }
             }
         }
 

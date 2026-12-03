@@ -41,8 +41,7 @@ func (c *Client) processEvent(evt interface{}) {
 		c.handleChannelLive(e)
 
 	case *events.HistorySync:
-		c.background.Add(1)
-		go func() { defer c.background.Done(); c.handleHistorySync(e) }()
+		c.goBackground("history sync", func() { c.handleHistorySync(e) })
 
 	case *events.OfflineSyncPreview:
 		c.cb.OnOfflineSyncPreview(int64(e.Total), int64(e.Messages), int64(e.Notifications), int64(e.Receipts))
