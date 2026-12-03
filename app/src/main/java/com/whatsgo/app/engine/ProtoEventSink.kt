@@ -60,9 +60,13 @@ interface LegacyLoginCallback {
     fun onGroupChange(groupJID: String, changeJSON: String, timestamp: Long)
     fun onMessageEdited(chatJID: String, messageID: String, senderJID: String, fromMe: Boolean, text: String, timestamp: Long)
     fun onMessageReaction(chatJID: String, messageID: String, reactorJID: String, fromMe: Boolean, emoji: String, timestamp: Long)
+    fun onCommitRequest(token: Long)
+    fun onEventLost()
 }
 
 open class NoopLoginCallback : LegacyLoginCallback {
+    override fun onCommitRequest(token: Long) = Unit
+    override fun onEventLost() = Unit
     override fun onQrCode(payload: String) = Unit
     override fun onPairingCode(code: String) = Unit
     override fun onConnected() = Unit
@@ -120,7 +124,10 @@ class ProtoEventSink(private val callback: LegacyLoginCallback, scope: Coroutine
         scope.coroutineContext[Job]?.invokeOnCompletion { events.close() }
         scope.launch { for ((kind, payload) in events) {
             try { decode(kind, payload) }
-            catch (e: Exception) { Log.e("ProtoEventSink", "Failed to decode event kind $kind", e) }
+            catch (e: Exception) {
+                Log.e("ProtoEventSink", "Failed to decode event kind $kind", e)
+                callback.onEventLost()
+            }
         } }
     }
     override fun onEvent(kind: Int, payload: ByteArray?) {
@@ -131,6 +138,8 @@ class ProtoEventSink(private val callback: LegacyLoginCallback, scope: Coroutine
     fun close() { events.close() }
     private fun decode(kind: Int, payload: ByteArray) {
         when (kind) {
+            // commitEventKind in the engine
+            1000 -> callback.onCommitRequest(java.nio.ByteBuffer.wrap(payload).long)
             EventKind.QR_CODE_VALUE -> {
                 val event = QrCodeEvent.parseFrom(payload)
                 callback.onQrCode(event.payload)

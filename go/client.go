@@ -82,6 +82,9 @@ type Client struct {
 	container          *sqlstore.Container
 	mediaDir           string
 	cb                 loginCallback
+	sink               EventSink
+	commits            commits
+	commitTimeout      time.Duration
 	log                waLog.Logger
 	queue              *eventQueue
 	lidCache           sync.Map
@@ -150,15 +153,21 @@ func NewClient(dbPath, mediaDir string, cb EventSink, debug bool) (*Client, erro
 		container:  container,
 		mediaDir:   mediaDir,
 		cb:         &protoEventAdapter{sink: cb},
+		sink:       cb,
 		log:        logger.Sub("Events"),
 		ctx:        clientCtx,
 		cancel:     cancel,
 		workerDone: make(chan struct{}),
 	}
 	c.callsEnabled.Store(false)
+	c.commitTimeout = commitTimeout
 	c.queue = newEventQueue()
 	go c.worker()
-	c.inner.AddEventHandler(c.handleEvent)
+	// a message is confirmed to WhatsApp only once the app has stored it; the buffer keeps it
+	// readable when it is delivered again
+	c.inner.SynchronousAck = true
+	c.inner.EnableDecryptedEventBuffer = true
+	c.inner.AddEventHandlerWithSuccessStatus(c.handleEventStatus)
 	c.inner.EmitAppStateEventsOnFullSync = true
 	c.inner.AddEventHandler(c.handleStickerEvent)
 	c.initCallClient()

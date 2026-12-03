@@ -215,6 +215,9 @@ class ChatSession(
         /** Queued behind a history part's messages, so reaching it means they are saved. */
         class HistoryApplied(val percent: Int) : Op()
         data object OfflineDone : Op()
+        /** Queued behind one message's events; answered once they are stored. */
+        class Commit(val token: Long) : Op()
+        data object EventLost : Op()
 
         class Revoke(val id: String) : Op()
         class Pin(val id: String, val pinned: Boolean, val at: Long, val exp: Long) : Op()
@@ -228,6 +231,10 @@ class ChatSession(
     }
 
     private val ops = Channel<Op>(Channel.UNLIMITED)
+    /** Cuts the batching pause short: the engine waits for this message before sending more. */
+    private val commitQueued = Channel<Unit>(Channel.CONFLATED)
+    /** Set when something could not be put on disk since the last commit. Ops consumer only. */
+    private var unsaved = false
     private val _storageBlocked = MutableStateFlow(false)
     /** True while incoming data cannot be saved, for example because the phone is full. */
     val storageBlocked: StateFlow<Boolean> = _storageBlocked.asStateFlow()
@@ -736,6 +743,11 @@ class ChatSession(
         override fun onMessagePinned(chatJID: String, messageID: String, pinned: Boolean, pinnedAt: Long, expiresAt: Long) {
             ops.trySend(Op.Pin(messageID, pinned, pinnedAt, expiresAt))
         }
+        override fun onCommitRequest(token: Long) {
+            if (ops.trySend(Op.Commit(token)).isSuccess) commitQueued.trySend(Unit)
+            else client.confirmStored(token, false)
+        }
+        override fun onEventLost() { ops.trySend(Op.EventLost) }
         override fun onMessageForwarded(messageID: String) { ops.trySend(Op.Forwarded(messageID)) }
         override fun onMessageEdited(chatJID: String, messageID: String, senderJID: String, fromMe: Boolean, text: String, timestamp: Long) {
             ops.trySend(Op.Edit(chatJID, messageID, senderJID, fromMe, text))
@@ -808,7 +820,9 @@ class ChatSession(
                 var cur: Op? = first
                 while (true) {
                   try {
-                    if (cur is Op.Msg || cur is Op.Status || cur is Op.ContactName) delay(250)
+                    if (cur is Op.Msg || cur is Op.Status || cur is Op.ContactName) {
+                        withTimeoutOrNull(250) { commitQueued.receive() }
+                    }
                     while (cur != null) {
                         if (batch.size >= 500) flush(batch)
                         when (cur) {
@@ -855,6 +869,14 @@ class ChatSession(
                                 )
                                 store("status viewer") { db.statusDao().insertViewer(viewer) }
                             }
+                            is Op.Commit -> {
+                                flush(batch); flushStatuses(statuses); flushContacts(contacts)
+                                applyHistory(history)
+                                commitQueued.tryReceive()
+                                client.confirmStored(cur.token, !unsaved)
+                                unsaved = false
+                            }
+                            Op.EventLost -> unsaved = true
                             Op.OfflineDone -> {
                                 flush(batch); flushStatuses(statuses); flushContacts(contacts)
                                 applyHistory(history)
@@ -972,6 +994,7 @@ class ChatSession(
                 } catch (t: Throwable) {
                     // writes retry or give up on their own; skip what failed rather than repeat it
                     Log.e("ChatSession", "ops failed", t)
+                    unsaved = true
                     cur = ops.tryReceive().getOrNull()
                   }
                 }
@@ -1165,8 +1188,10 @@ class ChatSession(
     }
 
     /** One write that is waited for while storage fails, and skipped if it is itself refused. */
-    private suspend fun store(what: String, write: suspend () -> Unit) {
-        writer.attempt(write)?.let { Log.e("ChatSession", "$what not stored", it) }
+    private suspend fun store(what: String, write: suspend () -> Unit): Boolean {
+        val error = writer.attempt(write) ?: return true
+        Log.e("ChatSession", "$what not stored", error)
+        return false
     }
 
     private suspend fun flush(batch: ArrayList<Incoming>) {
@@ -1187,11 +1212,12 @@ class ChatSession(
     private suspend fun park(message: Incoming, error: Throwable) {
         val id = message.entity.messageId
         Log.e("ChatSession", "message $id could not be stored; parking it", error)
-        store("parked message $id") {
+        val parked = store("parked message $id") {
             db.parkedMessageDao().put(
                 ParkedMessageEntity(id, encodeParked(message.entity, message.pushName), error.toString(), System.currentTimeMillis())
             )
         }
+        if (!parked) unsaved = true
     }
 
     /** Tries parked messages again: an app update may have fixed what refused them. */
