@@ -39,7 +39,7 @@ data class MessageEntity(
     val mediaLocalPath: String? = null,
     val mediaFileName: String? = null,
     val status: String = "sent",
-    val mediaSeconds: Int? = null,
+    val mediaSeconds: Long? = null,
     val mediaWaveform: ByteArray? = null,
 
     @ColumnInfo(defaultValue = "0") val mediaAnimated: Boolean = false,

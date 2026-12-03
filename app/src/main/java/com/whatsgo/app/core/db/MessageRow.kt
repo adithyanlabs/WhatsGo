@@ -22,7 +22,7 @@ data class MessageRow(
     val origSenderJid: String?,
     val origMediaType: String?,
     val origSenderName: String?,
-    val mediaSeconds: Int?,
+    val mediaSeconds: Long?,
     val mediaWaveform: ByteArray?,
     val mediaAnimated: Boolean,
     val mediaFileName: String?,

@@ -586,7 +586,7 @@ class ChatSession(
                         mediaFileSha256 = fileSHA256 ?: ByteArray(0),
                         mediaFileLength = fileLength,
                         mediaThumbnail = thumbnail?.takeIf { it.isNotEmpty() },
-                        mediaSeconds = seconds.toInt().takeIf { it > 0 },
+                        mediaSeconds = seconds.takeIf { it > 0 },
                         mediaLocalPath = null
                     ),
                     chatJid, senderJid, fromMe, senderPushName
@@ -651,7 +651,7 @@ class ChatSession(
                         mediaFileEncSha256 = fileEncSHA256 ?: ByteArray(0),
                         mediaFileSha256 = fileSHA256 ?: ByteArray(0),
                         mediaFileLength = fileLength,
-                        mediaSeconds = seconds.toInt(),
+                        mediaSeconds = seconds,
                         mediaWaveform = waveform?.takeIf { ptt && it.isNotEmpty() }
                     ),
                     chatJid, senderJid, fromMe, senderPushName
@@ -1473,7 +1473,7 @@ class ChatSession(
         private set
     /** The experimental custom voice note length: on or off, and the seconds to send while on. */
     @Volatile private var fakeVoiceOn = false
-    @Volatile private var fakeVoiceSeconds: Int? = null
+    @Volatile private var fakeVoiceSeconds: Long? = null
 
     fun initiateCall(jid: String, isVideo: Boolean): String? = runCatching {
         client.initiateCall(jid, isVideo)
@@ -1953,7 +1953,7 @@ class ChatSession(
             mediaType = if (viewOnce) ViewOnceKind.VOICE.wireType else "voice", mediaLocalPath = localFilePath,
             mediaMimetype = "audio/ogg; codecs=opus",
             // the experimental custom length, for voice notes only: audio files keep their real one
-            mediaSeconds = voiceSecondsToSend(seconds, fakeVoiceOn, fakeVoiceSeconds),
+            mediaSeconds = voiceSecondsToSend(seconds.toLong(), fakeVoiceOn, fakeVoiceSeconds),
             mediaWaveform = waveform, status = "sending"
         ))
 
@@ -1963,7 +1963,7 @@ class ChatSession(
             text = "", timestamp = nowSec(), fromMe = true, isRead = true,
             mediaType = "audio", mediaLocalPath = localFilePath,
             mediaMimetype = mimeType.ifBlank { "audio/mpeg" }, mediaFileName = fileName.ifBlank { "audio" },
-            mediaSeconds = seconds, status = "sending"
+            mediaSeconds = seconds.toLong(), status = "sending"
         ))
 
     fun downloadMedia(
@@ -2697,7 +2697,7 @@ class ChatSession(
         messageId = messageRepository.newLocalId(), chatJid = chatJid, senderJid = client.getOwnJID(),
         text = "", timestamp = nowSec(), fromMe = true, isRead = true, mediaType = "sticker",
         mediaMimetype = "image/webp", mediaLocalPath = path, mediaAnimated = animated,
-        stickerAudioPath = soundPath, mediaSeconds = soundSeconds.takeIf { soundPath != null }, status = "sending"
+        stickerAudioPath = soundPath, mediaSeconds = soundSeconds?.toLong().takeIf { soundPath != null }, status = "sending"
     )
 
     /**
