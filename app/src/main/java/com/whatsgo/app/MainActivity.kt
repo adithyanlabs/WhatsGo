@@ -1,5 +1,14 @@
 package com.whatsgo.app
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.whatsgo.app.di.appContainer
 import androidx.compose.runtime.setValue
 
@@ -226,6 +235,8 @@ class MainActivity : ComponentActivity() {
                                 UpdateDialogs(updateViewModel)
                             }
                         }
+                        val storageBlocked by session.storageBlocked.collectAsStateWithLifecycle()
+                        if (storageBlocked) StorageBlockedBanner()
                     }
                 }
             }
@@ -248,6 +259,15 @@ class MainActivity : ComponentActivity() {
         i.action = null   // don't re-trigger on rotation
         val file = runCatching { File(path).canonicalFile }.getOrNull() ?: return
         if (file.parentFile == File(cacheDir, "updates").canonicalFile) Updater.install(this, file)
+    }
+}
+
+@Composable
+private fun StorageBlockedBanner() {
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.storage_blocked), Modifier.padding(16.dp))
+        }
     }
 }
 

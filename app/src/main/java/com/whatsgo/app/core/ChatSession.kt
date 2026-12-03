@@ -26,6 +26,11 @@ import java.io.File
 import java.io.IOException
 import android.util.Log
 import androidx.room.withTransaction
+import com.whatsgo.app.core.db.ParkedMessageEntity
+import com.whatsgo.app.core.ingest.DurableWriter
+import com.whatsgo.app.core.ingest.decodeParked
+import com.whatsgo.app.core.ingest.encodeParked
+import com.whatsgo.app.core.ingest.isStorageFailure
 import com.whatsgo.app.core.call.CallAudioBridge
 import com.whatsgo.app.core.db.AppDatabase
 import com.whatsgo.app.core.db.EditHistoryEntity
@@ -223,6 +228,14 @@ class ChatSession(
     }
 
     private val ops = Channel<Op>(Channel.UNLIMITED)
+    private val _storageBlocked = MutableStateFlow(false)
+    /** True while incoming data cannot be saved, for example because the phone is full. */
+    val storageBlocked: StateFlow<Boolean> = _storageBlocked.asStateFlow()
+    private val writer = DurableWriter(
+        isStorageFailure = ::isStorageFailure,
+        onBlocked = { _storageBlocked.value = it },
+        onFailure = { Log.w("ChatSession", "storing incoming data failed", it) }
+    )
     private val avatarRefreshQueue = Channel<String>(Channel.UNLIMITED)
     private val avatarQueued: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val stickerDownloading: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -790,6 +803,7 @@ class ChatSession(
             val history = ArrayList<Op.HistoryChat>()
             val statuses = ArrayList<Op.Status>()
             val contacts = ArrayList<Op.ContactName>()
+            replayParked()
             for (first in ops) {
                 var cur: Op? = first
                 while (true) {
@@ -818,26 +832,28 @@ class ChatSession(
                             is Op.ChatRead -> {
                                 flush(batch); flushStatuses(statuses); flushContacts(contacts)
                                 applyHistory(history)
-                                db.messageDao().markChatReadUpTo(cur.chatJid, cur.ts)
+                                val read = cur
+                                store("chat read") { db.messageDao().markChatReadUpTo(read.chatJid, read.ts) }
                             }
                             is Op.StatusMsg -> {
                                 flush(batch)
-                                handleStatusMessage(cur.s)
+                                val status = cur.s
+                                store("status") { handleStatusMessage(status) }
                             }
                             is Op.StatusRevoked -> {
                                 flush(batch)
-                                db.statusDao().markDeleted(cur.id)
+                                val id = cur.id
+                                store("status removal") { db.statusDao().markDeleted(id) }
                             }
                             is Op.StatusViewed -> {
                                 flush(batch)
-                                db.statusDao().insertViewer(
-                                    StatusViewerEntity(
-                                        key = "${cur.statusId}|${cur.viewerJid}",
-                                        statusId = cur.statusId,
-                                        viewerJid = cur.viewerJid,
-                                        viewedAt = System.currentTimeMillis()
-                                    )
+                                val viewer = StatusViewerEntity(
+                                    key = "${cur.statusId}|${cur.viewerJid}",
+                                    statusId = cur.statusId,
+                                    viewerJid = cur.viewerJid,
+                                    viewedAt = System.currentTimeMillis()
                                 )
+                                store("status viewer") { db.statusDao().insertViewer(viewer) }
                             }
                             Op.OfflineDone -> {
                                 flush(batch); flushStatuses(statuses); flushContacts(contacts)
@@ -847,16 +863,30 @@ class ChatSession(
                             }
                             is Op.Revoke -> {
                                 flush(batch)
-                                db.messageDao().markDeleted(cur.id, System.currentTimeMillis() / 1000)
-                                db.receiptDao().deleteFor(listOf(cur.id))
-                                sweepViewOnceFiles()
+                                val id = cur.id
+                                store("revoke") {
+                                    db.messageDao().markDeleted(id, System.currentTimeMillis() / 1000)
+                                    db.receiptDao().deleteFor(listOf(id))
+                                    sweepViewOnceFiles()
+                                }
                             }
                             is Op.Pin -> {
                                 flush(batch)
-                                db.messageDao().setPinned(cur.id, cur.pinned, if (cur.pinned) cur.at * 1000 else 0L, cur.exp * 1000)
+                                val pin = cur
+                                store("pin") {
+                                    db.messageDao().setPinned(pin.id, pin.pinned, if (pin.pinned) pin.at * 1000 else 0L, pin.exp * 1000)
+                                }
                             }
-                            is Op.Forwarded -> { flush(batch); db.messageDao().setForwarded(cur.id) }
-                            is Op.Edit -> { flush(batch); applyIncomingEdit(cur) }
+                            is Op.Forwarded -> {
+                                flush(batch)
+                                val id = cur.id
+                                store("forwarded mark") { db.messageDao().setForwarded(id) }
+                            }
+                            is Op.Edit -> {
+                                flush(batch)
+                                val edit = cur
+                                store("edit") { applyIncomingEdit(edit) }
+                            }
                             is Op.Reaction -> {
                                 // history brings many together: one write for the run
                                 val run = arrayListOf<Op.Reaction>(cur)
@@ -866,16 +896,18 @@ class ChatSession(
                                     next = ops.tryReceive().getOrNull()
                                 }
                                 val dao = db.reactionDao()
-                                db.withTransaction {
-                                    for (r in run) {
-                                        val old = dao.get(r.id, r.reactor)
-                                        // reactions can arrive out of order: an older one never replaces a newer
-                                        if (old == null || old.timestamp <= r.ts) {
-                                            if (r.emoji.isEmpty()) dao.remove(r.id, r.reactor)
-                                            else dao.upsert(ReactionEntity(r.id, r.reactor, r.emoji, r.ts))
+                                writer.writeAll(run, write = { part ->
+                                    db.withTransaction {
+                                        for (r in part) {
+                                            val old = dao.get(r.id, r.reactor)
+                                            // reactions can arrive out of order: an older one never replaces a newer
+                                            if (old == null || old.timestamp <= r.ts) {
+                                                if (r.emoji.isEmpty()) dao.remove(r.id, r.reactor)
+                                                else dao.upsert(ReactionEntity(r.id, r.reactor, r.emoji, r.ts))
+                                            }
                                         }
                                     }
-                                }
+                                }, reject = { r, e -> Log.e("ChatSession", "reaction to ${r.id} not stored", e) })
                                 cur = next
                                 continue
                             }
@@ -888,19 +920,27 @@ class ChatSession(
                                     next = ops.tryReceive().getOrNull()
                                 }
                                 // they only record who it reached; the phone already gave the ticks
-                                db.withTransaction {
-                                    for (r in run) db.receiptDao().upsert(
-                                        r.id, r.jid, r.ts, if (r.kind == HISTORY_READ) r.ts else 0L, 0L
-                                    )
-                                }
+                                writer.writeAll(run, write = { part ->
+                                    db.withTransaction {
+                                        for (r in part) db.receiptDao().upsert(
+                                            r.id, r.jid, r.ts, if (r.kind == HISTORY_READ) r.ts else 0L, 0L
+                                        )
+                                    }
+                                }, reject = { r, e -> Log.e("ChatSession", "receipt for ${r.id} not stored", e) })
                                 cur = next
                                 continue
                             } else {
                                 val played = cur.kind == "played"
                                 // a message sent from the phone may still be waiting in the batch
                                 flush(batch)
-                                if (cur.kind == "played_self") markOpenedByMe(cur.id, cur.ts)
-                                else db.receiptDao().upsert(cur.id, cur.jid, if (!played) cur.ts else 0L, if (cur.kind == "read") cur.ts else 0L, if (played) cur.ts else 0L)
+                                val receipt = cur
+                                store("receipt") {
+                                    if (receipt.kind == "played_self") markOpenedByMe(receipt.id, receipt.ts)
+                                    else db.receiptDao().upsert(
+                                        receipt.id, receipt.jid, if (!played) receipt.ts else 0L,
+                                        if (receipt.kind == "read") receipt.ts else 0L, if (played) receipt.ts else 0L
+                                    )
+                                }
                                 val messageId = cur.id
                                 // may ask the server for the members, so it runs outside this queue
                                 scope.launch {
@@ -910,12 +950,15 @@ class ChatSession(
                             }
                             is Op.ChatState -> {
                                 flush(batch)
-                                val d = db.chatStateDao()
-                                if (cur.kind == "archive") {
-                                    d.setArchived(cur.jid, cur.value)
-                                    if (cur.value) d.setPinned(cur.jid, false, 0L)
-                                } else {
-                                    d.setPinned(cur.jid, cur.value, if (cur.value) cur.ts * 1000 else 0L)
+                                val change = cur
+                                store("chat state") {
+                                    val d = db.chatStateDao()
+                                    if (change.kind == "archive") {
+                                        d.setArchived(change.jid, change.value)
+                                        if (change.value) d.setPinned(change.jid, false, 0L)
+                                    } else {
+                                        d.setPinned(change.jid, change.value, if (change.value) change.ts * 1000 else 0L)
+                                    }
                                 }
                             }
                         }
@@ -927,8 +970,9 @@ class ChatSession(
                   } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
+                    // writes retry or give up on their own; skip what failed rather than repeat it
                     Log.e("ChatSession", "ops failed", t)
-                    delay(1000)
+                    cur = ops.tryReceive().getOrNull()
                   }
                 }
             }
@@ -1073,14 +1117,16 @@ class ChatSession(
 
     private suspend fun applyHistory(list: ArrayList<Op.HistoryChat>) {
         if (list.isEmpty()) return
-        db.withTransaction {
-            for (h in list) {
-                if (h.name.isNotBlank()) db.contactDao().insertNameIfAbsent(h.chatJid, h.name)
-                // a later part of the history may not say how many are unread
-                if (h.unread >= 0) db.messageDao().applyHistoryUnread(h.chatJid, h.unread)
-                if (h.unread > 0) db.messageDao().markNewestUnread(h.chatJid, h.unread)
+        writer.writeAll(list.toList(), write = { part ->
+            db.withTransaction {
+                for (h in part) {
+                    if (h.name.isNotBlank()) db.contactDao().insertNameIfAbsent(h.chatJid, h.name)
+                    // a later part of the history may not say how many are unread
+                    if (h.unread >= 0) db.messageDao().applyHistoryUnread(h.chatJid, h.unread)
+                    if (h.unread > 0) db.messageDao().markNewestUnread(h.chatJid, h.unread)
+                }
             }
-        }
+        }, reject = { _, e -> Log.e("ChatSession", "history state of a chat not stored", e) })
         list.forEach { importedChats.add(it.chatJid) }
         _historyImport.update { it.copy(chats = importedChats.size) }
         list.clear()
@@ -1088,65 +1134,85 @@ class ChatSession(
 
     private suspend fun flushStatuses(list: ArrayList<Op.Status>) {
         if (list.isEmpty()) return
-        db.withTransaction {
-            for (s in list) {
-                when (s.status) {
-                    "read_self" -> db.messageDao().markReadUpTo(s.id)
-                    "delivered_to_all" -> db.messageDao().markDeliveredByAll(s.id)
-                    "read_by_all" -> {
-                        // group audio read but not played still reached everyone
-                        db.messageDao().markDeliveredByAll(s.id)
-                        db.messageDao().markReadByAll(s.id)
+        writer.writeAll(list.toList(), write = { part ->
+            db.withTransaction {
+                for (s in part) {
+                    when (s.status) {
+                        "read_self" -> db.messageDao().markReadUpTo(s.id)
+                        "delivered_to_all" -> db.messageDao().markDeliveredByAll(s.id)
+                        "read_by_all" -> {
+                            // group audio read but not played still reached everyone
+                            db.messageDao().markDeliveredByAll(s.id)
+                            db.messageDao().markReadByAll(s.id)
+                        }
+                        "played_by_all" -> db.messageDao().markSeenByAll(s.id)
+                        else -> db.messageDao().advanceStatus(s.id, s.status)
                     }
-                    "played_by_all" -> db.messageDao().markSeenByAll(s.id)
-                    else -> db.messageDao().advanceStatus(s.id, s.status)
                 }
             }
-        }
+        }, reject = { s, e -> Log.e("ChatSession", "status of ${s.id} not stored", e) })
         list.clear()
     }
 
     private suspend fun flushContacts(list: ArrayList<Op.ContactName>) {
         if (list.isEmpty()) return
-        contactRepository.upsertNames(list.map { it.jid to it.name })
+        writer.writeAll(
+            list.toList(),
+            write = { part -> contactRepository.upsertNames(part.map { it.jid to it.name }) },
+            reject = { _, e -> Log.e("ChatSession", "a contact name was not stored", e) }
+        )
         list.clear()
+    }
+
+    /** One write that is waited for while storage fails, and skipped if it is itself refused. */
+    private suspend fun store(what: String, write: suspend () -> Unit) {
+        writer.attempt(write)?.let { Log.e("ChatSession", "$what not stored", it) }
     }
 
     private suspend fun flush(batch: ArrayList<Incoming>) {
         if (batch.isEmpty()) return
         val pending = batch.toList()
-        repeat(2) { attempt ->
-            try {
-                persistIncoming(pending)
-                saveNames(pending)
-                HistorySyncService.reportOffline(pending.size)
-                countImported(pending)
-                batch.clear()
-                return
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("ChatSession", "message batch attempt ${attempt + 1} failed", e)
-            }
-        }
+        val parked = HashSet<Incoming>()
+        writer.writeAll(pending, write = { persistIncoming(it) }, reject = { message, error ->
+            parked.add(message)
+            park(message, error)
+        })
+        batch.clear()
+        val stored = pending.filterNot { it in parked }
+        store("sender names") { saveNames(stored) }
+        HistorySyncService.reportOffline(pending.size)
+        countImported(stored)
+    }
 
-        val failed = ArrayList<Incoming>()
-        for (message in pending) {
+    private suspend fun park(message: Incoming, error: Throwable) {
+        val id = message.entity.messageId
+        Log.e("ChatSession", "message $id could not be stored; parking it", error)
+        store("parked message $id") {
+            db.parkedMessageDao().put(
+                ParkedMessageEntity(id, encodeParked(message.entity, message.pushName), error.toString(), System.currentTimeMillis())
+            )
+        }
+    }
+
+    /** Tries parked messages again: an app update may have fixed what refused them. */
+    private suspend fun replayParked() {
+        val dao = db.parkedMessageDao()
+        val ids = runCatching { dao.ids() }
+            .onFailure { Log.w("ChatSession", "reading parked messages failed", it) }
+            .getOrDefault(emptyList())
+        for (id in ids) {
             try {
+                val (entity, pushName) = decodeParked(dao.get(id)?.payload ?: continue)
+                val message = Incoming(entity, entity.chatJid, entity.senderJid, entity.fromMe, pushName)
                 persistIncoming(listOf(message))
                 saveNames(listOf(message))
-                HistorySyncService.reportOffline(1)
-                countImported(listOf(message))
+                dao.delete(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e("ChatSession", "message ${message.entity.messageId} could not be stored", e)
-                failed.add(message)
+                Log.w("ChatSession", "parked message $id still cannot be stored", e)
             }
         }
-        batch.clear()
-        batch.addAll(failed)
-        if (failed.isNotEmpty()) error("${failed.size} messages still need storage")
     }
 
     /** Writes out, in your language, the messages the engine only describes. */

@@ -1250,4 +1250,5 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="calls_off_action">Enable calls</string>
     <string name="calls_turn_off">Turn off calls</string>
     <string name="calls_experimental">Experimental</string>
+    <string name="storage_blocked">Can’t save new messages. Check that your phone has free space.</string>
 </resources>
