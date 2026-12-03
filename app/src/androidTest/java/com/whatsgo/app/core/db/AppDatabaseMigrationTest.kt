@@ -22,16 +22,20 @@ class AppDatabaseMigrationTest {
     )
 
     @After fun cleanUp() {
-        context.deleteDatabase("migration-nine.db")
         context.deleteDatabase("migration-early-ten.db")
-        context.deleteDatabase("migration-eleven.db")
-        context.deleteDatabase("migration-twelve.db")
-        context.deleteDatabase("migration-thirteen.db")
-        context.deleteDatabase("migration-fourteen.db")
-        context.deleteDatabase("migration-fifteen.db")
-        context.deleteDatabase("migration-sixteen.db")
-        context.deleteDatabase("migration-seventeen.db")
         context.deleteDatabase("migration-eighteen.db")
+        context.deleteDatabase("migration-eleven.db")
+        context.deleteDatabase("migration-fifteen.db")
+        context.deleteDatabase("migration-fourteen.db")
+        context.deleteDatabase("migration-nine.db")
+        context.deleteDatabase("migration-nineteen.db")
+        context.deleteDatabase("migration-seventeen.db")
+        context.deleteDatabase("migration-sixteen.db")
+        context.deleteDatabase("migration-thirteen.db")
+        context.deleteDatabase("migration-twelve.db")
+        context.deleteDatabase("migration-twenty-one.db")
+        context.deleteDatabase("migration-twenty-two.db")
+        context.deleteDatabase("migration-twenty.db")
     }
 
     @Test fun fourteenKeepsStickersAndAddsTheirSound() {
@@ -170,7 +174,8 @@ class AppDatabaseMigrationTest {
         val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration-early-ten.db")
             .addMigrations(
                 AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13,
-                AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17, AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20
+                AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17, AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20,
+                AppDatabase.MIGRATION_20_21, AppDatabase.MIGRATION_21_22, AppDatabase.MIGRATION_22_23
             )
             .build()
         try {
@@ -253,6 +258,23 @@ class AppDatabaseMigrationTest {
     }
 
     // Schema from ddd8f58, when the app declared Room version 10.
+    @Test fun twentyTwoKeepsMessagesAndAddsEditHistory() {
+        helper.createDatabase("migration-twenty-two.db", 22).apply {
+            execSQL("INSERT INTO messages (messageId, chatJid, senderJid, text, timestamp, fromMe, isRead, status) VALUES ('keep22', 'chat', 'sender', 'before edits', 1, 0, 0, 'sent')")
+            close()
+        }
+        helper.runMigrationsAndValidate("migration-twenty-two.db", 23, true, AppDatabase.MIGRATION_22_23).use { db ->
+            db.query("SELECT text FROM messages WHERE messageId = 'keep22'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("before edits", cursor.getString(0))
+            }
+            db.query("SELECT COUNT(*) FROM message_edits").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
     private fun createOriginalTenSchema(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE messages (messageId TEXT NOT NULL, chatJid TEXT NOT NULL, senderJid TEXT NOT NULL, text TEXT NOT NULL, timestamp INTEGER NOT NULL, fromMe INTEGER NOT NULL, isRead INTEGER NOT NULL, quotedId TEXT, quotedText TEXT, quotedSenderJid TEXT, mediaType TEXT, mediaCaption TEXT, mediaMimetype TEXT, mediaUrl TEXT, mediaDirectPath TEXT, mediaKey BLOB, mediaFileEncSha256 BLOB, mediaFileSha256 BLOB, mediaFileLength INTEGER, mediaThumbnail BLOB, mediaLocalPath TEXT, status TEXT NOT NULL, PRIMARY KEY(messageId))")
         db.execSQL("CREATE TABLE profile (id INTEGER NOT NULL, name TEXT NOT NULL, about TEXT NOT NULL, phone TEXT NOT NULL, avatarUri TEXT, username TEXT NOT NULL, PRIMARY KEY(id))")
