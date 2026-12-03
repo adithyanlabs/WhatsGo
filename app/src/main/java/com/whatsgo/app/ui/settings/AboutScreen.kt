@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -90,14 +89,20 @@ private class SupportAction(
 @Composable
 internal fun rememberLinkOpener(): (String) -> Unit {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val noBrowser = stringResource(R.string.about_no_browser)
     return { url ->
-        try {
-            uriHandler.openUri(url)
+        // A new task, so the other app stays in front instead of living inside WhatsGo's task.
+        fun view(uri: Uri) = try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, noBrowser, Toast.LENGTH_SHORT).show()
-        } catch (_: IllegalArgumentException) {
+            false
+        }
+        val web = Uri.parse(url)
+        // t.me links go straight to Telegram; the browser is only for phones without it.
+        val telegram = web.takeIf { it.host == "t.me" }?.pathSegments?.singleOrNull()
+            ?.let { Uri.parse("tg://resolve?domain=${Uri.encode(it)}") }
+        if ((telegram == null || !view(telegram)) && !view(web)) {
             Toast.makeText(context, noBrowser, Toast.LENGTH_SHORT).show()
         }
     }

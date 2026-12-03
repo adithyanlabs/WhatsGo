@@ -24,7 +24,7 @@ object AboutInfo {
     // The Website button says "Coming soon" while this is blank. Planned: https://itsadithyan.online
     const val WEBSITE_URL = ""
     const val TELEGRAM_URL = "https://t.me/adthy_an"
-    const val SUPPORT_CHAT_URL = "https://t.me/whatsgosupport"
+    const val SUPPORT_CHAT_URL = "https://t.me/whatsgocommunity"
     const val STAR_URL = "https://github.com/adithyanlabs/WhatsGo"
     const val STAR_API_URL = "https://api.github.com/repos/adithyanlabs/WhatsGo"
 

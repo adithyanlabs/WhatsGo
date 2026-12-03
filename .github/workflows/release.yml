@@ -105,14 +105,20 @@ jobs:
           set -euo pipefail
           version="$(sed -nE 's/^val appVersionName = "([^"]+)"/\1/p' app/build.gradle.kts)"
           test -n "$version"
-          flags=()
-          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
-          # Fails if this version is already released.
-          gh release create "v$version" \
-            "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/SHA256SUMS" \
-            --target "$GITHUB_SHA" \
-            --title "WhatsGo v$version" \
-            --generate-notes "${flags[@]}"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            # Replace the files of an existing release, and move its tag so it matches the source.
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/v$version" \
+              -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release upload "v$version" "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/SHA256SUMS" --clobber
+          else
+            flags=()
+            if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "v$version" \
+              "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/SHA256SUMS" \
+              --target "$GITHUB_SHA" \
+              --title "WhatsGo v$version" \
+              --generate-notes "${flags[@]}"
+          fi
 
       - name: Keep the R8 mapping for crash reports
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

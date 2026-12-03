@@ -72,7 +72,7 @@ gradle/ Gradle wrapper and version catalog
 
 ## Support
 
-Questions and bug reports: [Telegram support](https://t.me/whatsgosupport).
+Questions and bug reports: [Telegram community](https://t.me/whatsgocommunity).
 
 ## Thanks
 
