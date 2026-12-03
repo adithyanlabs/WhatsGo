@@ -1256,4 +1256,8 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="startup_failed_title">WhatsGo couldn’t start</string>
     <string name="startup_failed_body">Its data could not be opened. Check that your phone has free space, then try again.</string>
     <string name="startup_retry">Try again</string>
+    <string name="connection_banned">WhatsApp has temporarily banned this account. Messages won’t send or arrive.</string>
+    <string name="connection_outdated">WhatsApp no longer accepts this version of WhatsGo. Update the app.</string>
+    <string name="connection_replaced">Another session took over this link. Close it, then reopen WhatsGo.</string>
+    <string name="connection_refused">WhatsApp refused the connection. Reopen WhatsGo to try again.</string>
 </resources>

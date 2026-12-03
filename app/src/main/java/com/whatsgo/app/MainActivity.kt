@@ -1,5 +1,6 @@
 package com.whatsgo.app
 
+import com.whatsgo.app.core.problemMessage
 import kotlinx.coroutines.withContext
 import com.whatsgo.app.core.crash.shareCrashLog
 import com.whatsgo.app.core.crash.CrashLog
@@ -270,7 +271,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         val storageBlocked by session.storageBlocked.collectAsStateWithLifecycle()
-                        if (storageBlocked) StorageBlockedBanner()
+                        val link by session.connectionState.collectAsStateWithLifecycle()
+                        val problem = if (loggedIn) link.problemMessage() else null
+                        if (storageBlocked) WarningBanner(R.string.storage_blocked)
+                        else if (problem != null) WarningBanner(problem)
                     }
                 }
             }
@@ -297,10 +301,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun StorageBlockedBanner() {
+private fun WarningBanner(message: Int) {
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.storage_blocked), Modifier.padding(16.dp))
+            Text(stringResource(message), Modifier.padding(16.dp))
         }
     }
 }
