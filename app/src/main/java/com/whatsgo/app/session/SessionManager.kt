@@ -1,5 +1,6 @@
 package com.whatsgo.app.session
 
+import com.whatsgo.app.core.finishPendingWipe
 import android.content.Context
 import com.whatsgo.app.core.ChatSession
 import com.whatsgo.app.core.LoginEvent
@@ -39,12 +40,12 @@ class SessionManager(private val context: Context, private val container: AppCon
     fun opened(): ChatSession? = current
 
     fun get(): ChatSession = current ?: synchronized(this) {
-        current ?: ChatSession(
+        current ?: run { finishPendingWipe(context) }.let { ChatSession(
             File(context.filesDir, "whatsgo.db").absolutePath,
             context,
             container.httpClient,
             this::invalidate
-        ).also { session ->
+        ) }.also { session ->
             current = session
             _state.value = if (session.isLoggedIn()) SessionState.Connecting else SessionState.LoggedOut
             authJob = scope.launch {

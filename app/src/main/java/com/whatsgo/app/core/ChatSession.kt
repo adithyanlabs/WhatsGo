@@ -1521,32 +1521,37 @@ class ChatSession(
                 Log.w("ChatSession", "Timed out stopping background work during logout")
             }
 
-            // The database stays open: screens still observe it until the activity restarts, and a
-            // query against a closed database crashes the app. Vacuuming removes the old rows
-            // from the file.
-            db.clearAllTables()
-            db.openHelper.writableDatabase.run {
-                execSQL("VACUUM")
-                query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-            }
-            for (name in listOf("whatsgo.db", "whatsgo.db-shm", "whatsgo.db-wal")) {
-                val file = File(appContext.filesDir, name)
-                if (file.exists() && !file.delete()) error("Could not delete $name")
-            }
-            for (name in listOf("media", "stickers", "status_media", "avatars", "avatars_full", "wallpapers")) {
-                val dir = File(appContext.filesDir, name)
-                if (dir.exists() && !dir.deleteRecursively()) error("Could not delete $name")
-            }
-            appContext.cacheDir.listFiles()?.forEach { if (!it.deleteRecursively()) error("Could not clear cache") }
-            if (!prefs.edit().clear().commit()) error("Could not clear sync preferences")
-            if (!appContext.getSharedPreferences("whatsgo_profile_edits", Context.MODE_PRIVATE).edit().clear().commit()) {
-                error("Could not clear profile preferences")
-            }
-            settingsRepo.clearAll()
+            // Every step runs, and the session is always let go: its engine is already closed, so
+            // keeping it would leave an app that can do nothing.
+            val failed = runAll(
+                // The database stays open: screens still observe it until the activity restarts, and a
+                // query against a closed database crashes the app. Vacuuming removes the old rows
+                // from the file.
+                "messages" to {
+                    db.clearAllTables()
+                    db.openHelper.writableDatabase.run {
+                        execSQL("VACUUM")
+                        query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+                    }
+                },
+                "link" to { deleteEngineFiles(appContext) },
+                "media" to { deleteDataDirs(appContext) },
+                "cache" to {
+                    appContext.cacheDir.listFiles()?.forEach { if (!it.deleteRecursively()) error("Could not clear cache") }
+                },
+                "sync preferences" to { check(prefs.edit().clear().commit()) },
+                "profile preferences" to {
+                    check(appContext.getSharedPreferences("whatsgo_profile_edits", Context.MODE_PRIVATE).edit().clear().commit())
+                },
+                "settings" to { settingsRepo.clearAll() },
+                onFailure = { name, e -> Log.e("ChatSession", "logout could not clear $name", e) }
+            )
+            if (failed.isNotEmpty()) markWipePending(appContext)
             fetchStarted.set(false)
             onWiped(this@ChatSession)
             wiped = true
             _authState.value = LoginEvent.LoggedOut(reason)
+            check(failed.isEmpty()) { "could not clear: ${failed.joinToString()}" }
         }
     }
 
