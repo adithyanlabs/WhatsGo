@@ -15,7 +15,7 @@
 
 ## Features
 
-- Anti view-once, deleted messages and edit history
+- Edit history
 - Read receipts on reply, hidden typing and online status
 - Send audio as a voice note, and media in original quality
 - Sticker maker with sound
