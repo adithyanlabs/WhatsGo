@@ -19,6 +19,14 @@ type commits struct {
 	mu      sync.Mutex
 	last    int64
 	waiting map[int64]chan bool
+	// how many markers were answered with "not stored"
+	failures int64
+}
+
+func (w *commits) refused() int64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.failures
 }
 
 func (w *commits) open() (int64, chan bool) {
@@ -45,6 +53,11 @@ func (w *commits) finish(token int64, stored bool) {
 
 // ConfirmStored says whether everything sent before the token's marker is now on disk.
 func (c *Client) ConfirmStored(token int64, stored bool) {
+	if !stored {
+		c.commits.mu.Lock()
+		c.commits.failures++
+		c.commits.mu.Unlock()
+	}
 	c.commits.finish(token, stored)
 }
 
@@ -69,6 +82,20 @@ func (c *Client) handleEventStatus(evt interface{}) bool {
 		c.handleEvent(evt)
 		return true
 	}
+	id, notice := historyNotice(evt)
+	if notice != nil {
+		if err := c.keepHistoryNotice(id, notice); err != nil {
+			c.log.Warnf("history notice could not be kept: %v", err)
+			return false
+		}
+		defer c.processHistory()
+	}
+	return c.waitStored(func() { c.processEvent(evt) }, c.commitTimeout)
+}
+
+// waitStored runs before on the event worker, sends a marker behind whatever it and earlier jobs
+// emitted, and waits for the app to say that all of it is on disk.
+func (c *Client) waitStored(before func(), limit time.Duration) bool {
 	token, done := c.commits.open()
 	defer c.commits.finish(token, false)
 	queued := c.emit(func() {
@@ -78,20 +105,22 @@ func (c *Client) handleEventStatus(evt interface{}) bool {
 				c.commits.finish(token, false)
 			}
 		}()
-		c.processEvent(evt)
+		if before != nil {
+			before()
+		}
 		c.sink.OnEvent(commitEventKind, binary.BigEndian.AppendUint64(nil, uint64(token)))
 		sent = true
 	})
 	if !queued {
 		return false
 	}
-	timeout := time.NewTimer(c.commitTimeout)
+	timeout := time.NewTimer(limit)
 	defer timeout.Stop()
 	select {
 	case stored := <-done:
 		return stored
 	case <-timeout.C:
-		c.log.Warnf("a message was not stored in time; leaving it unconfirmed")
+		c.log.Warnf("not stored in time; leaving it unconfirmed")
 		return false
 	case <-c.ctx.Done():
 		return false

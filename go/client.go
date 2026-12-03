@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -84,6 +85,8 @@ type Client struct {
 	cb                 loginCallback
 	sink               EventSink
 	commits            commits
+	history            historyWork
+	historyDir         string
 	commitTimeout      time.Duration
 	log                waLog.Logger
 	queue              *eventQueue
@@ -161,12 +164,17 @@ func NewClient(dbPath, mediaDir string, cb EventSink, debug bool) (*Client, erro
 	}
 	c.callsEnabled.Store(false)
 	c.commitTimeout = commitTimeout
+	c.historyDir = dbPath + "-history"
+	c.history.download, c.history.finished = c.downloadHistory, c.confirmHistory
 	c.queue = newEventQueue()
 	go c.worker()
 	// a message is confirmed to WhatsApp only once the app has stored it; the buffer keeps it
 	// readable when it is delivered again
 	c.inner.SynchronousAck = true
 	c.inner.EnableDecryptedEventBuffer = true
+	// history is downloaded here, so that it too is confirmed only once stored
+	c.inner.ManualHistorySyncDownload = true
+	c.inner.DisableManualHistorySyncReceipt = true
 	c.inner.AddEventHandlerWithSuccessStatus(c.handleEventStatus)
 	c.inner.EmitAppStateEventsOnFullSync = true
 	c.inner.AddEventHandler(c.handleStickerEvent)
@@ -233,6 +241,9 @@ func (c *Client) Logout() error {
 		err = c.container.DeleteDevice(ctx, c.inner.Store)
 	}
 	c.Close()
+	if err == nil {
+		err = os.RemoveAll(c.historyDir)
+	}
 	return err
 }
 

@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 private val ENGINE_FILES = listOf("whatsgo.db", "whatsgo.db-shm", "whatsgo.db-wal")
-private val DATA_DIRS = listOf("media", "stickers", "status_media", "avatars", "avatars_full", "wallpapers")
+private val DATA_DIRS = listOf("whatsgo.db-history", "media", "stickers", "status_media", "avatars", "avatars_full", "wallpapers")
 
 private fun pendingMarker(context: Context) = File(context.filesDir, "wipe_pending")
 
