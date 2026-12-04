@@ -26,6 +26,9 @@ interface StickerReactionDao {
         WHERE x.targetId = :targetId ORDER BY x.timestamp DESC""")
     fun observe(targetId: String): Flow<List<Row>>
 
+    @Query("SELECT COUNT(*) FROM sticker_reactions WHERE targetId = :targetId")
+    suspend fun count(targetId: String): Int
+
     /** Takes a reaction back: its sender revoked it. */
     @Query("DELETE FROM sticker_reactions WHERE reactionId = :reactionId")
     suspend fun remove(reactionId: String)

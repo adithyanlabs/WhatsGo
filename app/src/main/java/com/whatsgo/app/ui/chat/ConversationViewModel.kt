@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.chat
 
+import com.whatsgo.app.core.StickerReactResult
 import kotlinx.coroutines.NonCancellable
 import com.whatsgo.app.core.RECEIPTS_ON_REPLY_KEY
 import com.whatsgo.app.core.PendingReceipts
@@ -1213,6 +1214,16 @@ class ConversationViewModel(
     }
 
     fun stickerReactionsFor(messageId: String) = session.observeStickerReactions(messageId)
+
+    fun reactWithSticker(message: ChatMessage, sticker: StickerEntity) {
+        viewModelScope.launch {
+            when (session.reactWithSticker(message.messageId, sticker)) {
+                StickerReactResult.SENT -> Unit
+                StickerReactResult.FULL -> _toasts.tryEmit(str(R.string.ui_sticker_reactions_full))
+                StickerReactResult.FAILED -> _toasts.tryEmit(str(R.string.ui_couldn_t_react))
+            }
+        }
+    }
 
     fun removeStickerReaction(message: ChatMessage, reactionId: String) {
         viewModelScope.launch {

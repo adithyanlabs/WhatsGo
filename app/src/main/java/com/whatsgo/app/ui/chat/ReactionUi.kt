@@ -63,6 +63,8 @@ import com.whatsgo.app.R
 import com.whatsgo.app.core.PhoneFormatter
 import com.whatsgo.app.core.db.OWN_REACTOR
 import com.whatsgo.app.core.db.ReactionDao
+import com.whatsgo.app.core.db.StickerEntity
+import androidx.compose.material.icons.filled.EmojiEmotions
 import com.whatsgo.app.core.db.StickerReactionDao
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import com.whatsgo.app.ui.TimeFormatter
@@ -176,7 +178,9 @@ internal fun QuickReactionBar(
     onReact: (String) -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
-    emojis: List<String> = QuickReactions
+    emojis: List<String> = QuickReactions,
+    /** Adds a button for reacting with a sticker. */
+    onSticker: (() -> Unit)? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -187,7 +191,8 @@ internal fun QuickReactionBar(
                 val grow by animateFloatAsState(if (chosen) 1.15f else 1f, spatialFast(), label = "reaction")
                 val name = stringResource(if (chosen) R.string.ui_remove_reaction_x else R.string.ui_react_with_x, emoji)
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape)
+                    // narrower with the extra button, so the bar still fits a small screen
+                    Modifier.size(width = if (onSticker == null) 48.dp else 40.dp, height = 48.dp).clip(CircleShape)
                         .background(if (chosen) cs.primaryContainer else Color.Transparent)
                         .clickable(role = Role.Button) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -197,7 +202,11 @@ internal fun QuickReactionBar(
                     contentAlignment = Alignment.Center
                 ) { Text(emoji, fontSize = 24.sp, modifier = Modifier.scale(grow)) }
             }
-            IconButton(onClick = onMore) { Icon(Icons.Filled.Add, stringResource(R.string.ui_more_reactions)) }
+            val button = if (onSticker == null) Modifier else Modifier.size(width = 40.dp, height = 48.dp)
+            IconButton(onClick = onMore, modifier = button) { Icon(Icons.Filled.Add, stringResource(R.string.ui_more_reactions)) }
+            if (onSticker != null) IconButton(onClick = onSticker, modifier = button) {
+                Icon(Icons.Filled.EmojiEmotions, stringResource(R.string.ui_react_with_sticker))
+            }
         }
     }
 }
@@ -222,6 +231,48 @@ private fun AnyEmojiField(onPick: (String) -> Unit) {
         )
         FilledIconButton(onClick = { onPick(emoji) }, enabled = valid, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Filled.Check, stringResource(R.string.ui_react))
+        }
+    }
+}
+
+/** The sticker library, to react with one. Favourites come first, then recent and received ones. */
+@Composable
+internal fun StickerReactionSheet(
+    stickers: List<StickerEntity>,
+    soundStickerIds: Set<String>,
+    onDownload: (StickerEntity) -> Unit,
+    onPick: (StickerEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AppBottomSheet(onDismiss = onDismiss) {
+        Text(
+            stringResource(R.string.ui_react_with_sticker),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() }
+        )
+        if (stickers.isEmpty()) Text(
+            stringResource(R.string.ui_no_stickers_to_react),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)
+        )
+        else LazyVerticalGrid(
+            GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            contentPadding = PaddingValues(12.dp)
+        ) {
+            items(stickers, key = { it.id }) { sticker ->
+                LaunchedEffect(sticker.id) { if (sticker.localPath == null) onDownload(sticker) }
+                val name = stringResource(R.string.ui_react_with_sticker)
+                Box(
+                    Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.large)
+                        .clickable(role = Role.Button, onClickLabel = name) { onPick(sticker) }
+                        .padding(4.dp)
+                ) {
+                    StickerImage(sticker.localPath, Modifier.fillMaxSize())
+                    if (sticker.id in soundStickerIds) Icon(
+                        Icons.AutoMirrored.Filled.VolumeUp, null,
+                        Modifier.align(Alignment.BottomStart).size(18.dp), tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }

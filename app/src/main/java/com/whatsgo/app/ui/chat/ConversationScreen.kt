@@ -291,6 +291,7 @@ fun ConversationScreen(
     var stickerDetailsFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
     var reactionsFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
     var pickingReactionFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
+    var pickingStickerFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.toasts.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
@@ -749,7 +750,8 @@ fun ConversationScreen(
                         QuickReactionBar(
                             current = msg.reactions.firstOrNull { it.mine }?.emoji,
                             onReact = { viewModel.react(msg, it) },
-                            onMore = { pickingReactionFor = msg; viewModel.clearSelection() }
+                            onMore = { pickingReactionFor = msg; viewModel.clearSelection() },
+                            onSticker = { pickingStickerFor = msg; viewModel.clearSelection() }
                         )
                     }
                 }
@@ -1088,6 +1090,18 @@ fun ConversationScreen(
                 onEdit = { editSticker { viewModel.messageStickerToEdit(live) } },
                 onPlaySound = { viewModel.playStickerSound(live) },
                 onClose = viewModel::cancelPendingStickerSound)
+        }
+
+        pickingStickerFor?.let { msg ->
+            StickerReactionSheet(
+                stickers = remember(favoriteStickers, recentStickers, receivedStickers) {
+                    (favoriteStickers + recentStickers + receivedStickers).distinctBy { it.id }
+                },
+                soundStickerIds = soundStickerIds.toSet(),
+                onDownload = viewModel::downloadSticker,
+                onPick = { sticker -> pickingStickerFor = null; viewModel.reactWithSticker(msg, sticker) },
+                onDismiss = { pickingStickerFor = null }
+            )
         }
 
         pickingReactionFor?.let { msg ->
