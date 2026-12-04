@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.chat
 
+import com.whatsgo.app.core.StickerReactResult
 import kotlinx.coroutines.NonCancellable
 import com.whatsgo.app.core.RECEIPTS_ON_REPLY_KEY
 import com.whatsgo.app.core.PendingReceipts
@@ -44,6 +45,7 @@ import com.whatsgo.app.data.media.VoicePlayer
 
 import android.app.Application
 import com.whatsgo.app.ui.chat.models.reactionChips
+import com.whatsgo.app.ui.chat.models.stickerChips
 import com.whatsgo.app.core.ViewOnceContent
 import com.whatsgo.app.core.GroupSender
 import com.whatsgo.app.core.EDIT_HISTORY_KEY
@@ -961,6 +963,7 @@ class ConversationViewModel(
             }?.let { LinkPreview(it, previewTitle.orEmpty(), previewDescription.orEmpty(), previewThumbnail) }
                 ?.takeIf { it.target != null },
             reactions = if (isDeleted) emptyList() else reactionChips(reactions),
+            stickerReactions = if (isDeleted) emptyList() else stickerChips(stickerReactions),
             canEdit = canEditContent(
                 chatJid, messageId, fromMe, isDeleted, isForwarded, status, mediaType, mediaCaption, hasEditSource
             )
@@ -1208,6 +1211,28 @@ class ConversationViewModel(
         viewModelScope.launch {
             if (!session.react(message.messageId, next)) _toasts.tryEmit(str(R.string.ui_couldn_t_react))
         }
+    }
+
+    fun stickerReactionsFor(messageId: String) = session.observeStickerReactions(messageId)
+
+    fun reactWithSticker(message: ChatMessage, sticker: StickerEntity) {
+        viewModelScope.launch {
+            when (session.reactWithSticker(message.messageId, sticker)) {
+                StickerReactResult.SENT -> Unit
+                StickerReactResult.FULL -> _toasts.tryEmit(str(R.string.ui_sticker_reactions_full))
+                StickerReactResult.FAILED -> _toasts.tryEmit(str(R.string.ui_couldn_t_react))
+            }
+        }
+    }
+
+    fun removeStickerReaction(message: ChatMessage, reactionId: String) {
+        viewModelScope.launch {
+            if (!session.removeStickerReaction(message.messageId, reactionId)) _toasts.tryEmit(str(R.string.ui_couldn_t_react))
+        }
+    }
+
+    fun playReactionSound(stickerId: String) {
+        viewModelScope.launch { stickerDao.getById(stickerId)?.let { playPanelStickerSound(it) } }
     }
 
     fun removeReaction(message: ChatMessage) {

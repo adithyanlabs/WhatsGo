@@ -54,6 +54,7 @@ enum EventKind {
   GROUP_CHANGE = 47;
   MESSAGE_EDITED = 48;
   MESSAGE_REACTION = 49;
+  STICKER_REACTION = 50;
 }
 
 message MediaRef {
@@ -425,4 +426,23 @@ message MessageReactionEvent {
   bool from_me = 4;
   string emoji = 5;
   int64 timestamp = 6;
+}
+
+message StickerReactionEvent {
+  string chat_jid = 1;
+  string target_id = 2;
+  string reaction_id = 3;
+  string reactor_jid = 4;
+  int64 timestamp = 5;
+  bool from_me = 6;
+  string url = 7;
+  string direct_path = 8;
+  bytes media_key = 9;
+  bytes file_enc_sha256 = 10;
+  bytes file_sha256 = 11;
+  int64 file_length = 12;
+  string mimetype = 13;
+  bool animated = 14;
+  int64 width = 15;
+  int64 height = 16;
 }

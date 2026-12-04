@@ -291,6 +291,7 @@ fun ConversationScreen(
     var stickerDetailsFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
     var reactionsFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
     var pickingReactionFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
+    var pickingStickerFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.toasts.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
@@ -753,6 +754,18 @@ fun ConversationScreen(
                         )
                     }
                 }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = reactable != null,
+                    enter = androidx.compose.animation.scaleIn(com.whatsgo.app.ui.theme.spatialFast(), initialScale = 0.6f) +
+                        androidx.compose.animation.fadeIn(com.whatsgo.app.ui.theme.effectsDefault()),
+                    exit = androidx.compose.animation.scaleOut(com.whatsgo.app.ui.theme.effectsFast(), targetScale = 0.6f) +
+                        androidx.compose.animation.fadeOut(com.whatsgo.app.ui.theme.effectsFast()),
+                    modifier = Modifier.acrossFromMessage(listState, { barMessage?.messageId }, barMessage?.isMine == true)
+                ) {
+                    barMessage?.let { msg ->
+                        StickerReactionButton(onClick = { pickingStickerFor = msg; viewModel.clearSelection() })
+                    }
+                }
             }
         }
 
@@ -1090,6 +1103,18 @@ fun ConversationScreen(
                 onClose = viewModel::cancelPendingStickerSound)
         }
 
+        pickingStickerFor?.let { msg ->
+            StickerReactionSheet(
+                stickers = remember(favoriteStickers, recentStickers, receivedStickers) {
+                    (favoriteStickers + recentStickers + receivedStickers).distinctBy { it.id }
+                },
+                soundStickerIds = soundStickerIds.toSet(),
+                onDownload = viewModel::downloadSticker,
+                onPick = { sticker -> pickingStickerFor = null; viewModel.reactWithSticker(msg, sticker) },
+                onDismiss = { pickingStickerFor = null }
+            )
+        }
+
         pickingReactionFor?.let { msg ->
             ReactionPickerSheet(
                 onPick = { emoji -> pickingReactionFor = null; viewModel.react(msg, emoji) },
@@ -1102,6 +1127,9 @@ fun ConversationScreen(
             ReactionsSheet(
                 reactions = remember(msg.messageId) { viewModel.reactionsFor(msg.messageId) },
                 onRemoveMine = { viewModel.removeReaction(live) },
+                stickers = remember(msg.messageId) { viewModel.stickerReactionsFor(msg.messageId) },
+                onRemoveSticker = { viewModel.removeStickerReaction(live, it) },
+                onPlaySticker = viewModel::playReactionSound,
                 onDismiss = { reactionsFor = null }
             )
         }
@@ -1507,6 +1535,29 @@ private fun copyMessages(context: Context, messages: List<ChatMessage>, mentionN
     // Android 13 and later confirm a copy themselves
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Toast.makeText(context, R.string.ui_copied, Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Places a button level with the held message, on the other side of the screen from it. */
+private fun Modifier.acrossFromMessage(
+    list: androidx.compose.foundation.lazy.LazyListState,
+    messageId: () -> String?,
+    mine: Boolean
+): Modifier = layout { measurable, constraints ->
+    val margin = 8.dp.roundToPx()
+    // further in from the screen edge than the bar, nearer the message
+    val side = 48.dp.roundToPx()
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        val info = list.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.key == messageId() }
+        val lowest = (constraints.maxHeight - placeable.height - margin).coerceAtLeast(margin)
+        val y = if (item == null) margin else {
+            val top = info.viewportSize.height - (item.offset - info.viewportStartOffset + item.size)
+            top + (item.size - placeable.height) / 2
+        }
+        val x = if (mine) side else constraints.maxWidth - placeable.width - side
+        placeable.placeRelative(x.coerceAtLeast(0), y.coerceIn(margin, lowest))
     }
 }
 

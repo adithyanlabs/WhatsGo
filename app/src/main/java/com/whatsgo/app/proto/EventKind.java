@@ -200,6 +200,10 @@ public enum EventKind
    * <code>MESSAGE_REACTION = 49;</code>
    */
   MESSAGE_REACTION(49),
+  /**
+   * <code>STICKER_REACTION = 50;</code>
+   */
+  STICKER_REACTION(50),
   UNRECOGNIZED(-1),
   ;
 
@@ -395,6 +399,10 @@ public enum EventKind
    * <code>MESSAGE_REACTION = 49;</code>
    */
   public static final int MESSAGE_REACTION_VALUE = 49;
+  /**
+   * <code>STICKER_REACTION = 50;</code>
+   */
+  public static final int STICKER_REACTION_VALUE = 50;
 
 
   @java.lang.Override
@@ -466,6 +474,7 @@ public enum EventKind
       case 47: return GROUP_CHANGE;
       case 48: return MESSAGE_EDITED;
       case 49: return MESSAGE_REACTION;
+      case 50: return STICKER_REACTION;
       default: return null;
     }
   }

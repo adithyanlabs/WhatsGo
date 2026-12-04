@@ -120,13 +120,14 @@ If you like WhatsGo, consider starring the repository.
 <details>
 <summary><b>Build from source</b></summary>
 
-Requirements: JDK 17, Android SDK and NDK, Go 1.26.5 and gomobile.
+Requirements: JDK 17, Android SDK and NDK, Go 1.26.5, gomobile and `patch`.
+
+The build script applies the fixes in `go/patches` to a copy of the WhatsApp library.
 
 ```bash
 git clone https://github.com/adithyanlabs/WhatsGo.git
-cd WhatsGo/go
-GOFLAGS=-mod=mod gomobile bind -target=android/arm64 -androidapi 24 -ldflags="-s -w" -o ../app/libs/engine.aar .
-cd ..
+cd WhatsGo
+tools/build_engine.sh -target=android/arm64 -androidapi 24 -o ../app/libs/engine.aar
 ./gradlew assembleDebug
 ```
 

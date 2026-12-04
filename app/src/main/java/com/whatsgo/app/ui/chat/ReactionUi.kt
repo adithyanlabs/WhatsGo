@@ -25,6 +25,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import com.whatsgo.app.ui.chat.models.ReactionChip
+import com.whatsgo.app.ui.chat.models.StickerChip
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -62,6 +64,10 @@ import com.whatsgo.app.R
 import com.whatsgo.app.core.PhoneFormatter
 import com.whatsgo.app.core.db.OWN_REACTOR
 import com.whatsgo.app.core.db.ReactionDao
+import com.whatsgo.app.core.db.StickerEntity
+import androidx.compose.ui.res.painterResource
+import com.whatsgo.app.core.db.StickerReactionDao
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import com.whatsgo.app.ui.TimeFormatter
 import com.whatsgo.app.ui.components.AppBottomSheet
 import com.whatsgo.app.ui.components.Avatar
@@ -77,26 +83,33 @@ internal val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "
  * springs in and out, a new emoji drops into it, and it bumps when the count changes.
  */
 @Composable
-internal fun ReactionChips(reactions: List<ReactionChip>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReactionChips(
+    reactions: List<ReactionChip>, onClick: () -> Unit, modifier: Modifier = Modifier,
+    stickers: List<StickerChip> = emptyList()
+) {
     val reduced = rememberReducedMotion()
     // the last ones are kept, so there is something to show while the pill leaves
     var shown by remember { mutableStateOf(reactions) }
-    if (reactions.isNotEmpty()) shown = reactions
+    var shownStickers by remember { mutableStateOf(stickers) }
+    if (reactions.isNotEmpty() || stickers.isNotEmpty()) {
+        shown = reactions
+        shownStickers = stickers
+    }
     AnimatedVisibility(
-        visible = reactions.isNotEmpty(),
+        visible = reactions.isNotEmpty() || stickers.isNotEmpty(),
         enter = if (reduced) fadeIn(effectsDefault())
         else scaleIn(spatialFast(), initialScale = 0.3f) + fadeIn(effectsDefault()) + expandVertically(spatialDefault()),
         exit = if (reduced) fadeOut(effectsFast())
         else scaleOut(spatialDefault(), targetScale = 0.3f) + fadeOut(effectsDefault()) + shrinkVertically(spatialDefault())
     ) {
-        ReactionPill(shown, reduced, onClick, modifier)
+        ReactionPill(shown, shownStickers, reduced, onClick, modifier)
     }
 }
 
 @Composable
-private fun ReactionPill(reactions: List<ReactionChip>, reduced: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun ReactionPill(reactions: List<ReactionChip>, stickers: List<StickerChip>, reduced: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
-    val total = reactions.sumOf { it.count }
+    val total = reactions.sumOf { it.count } + stickers.size
     val label = pluralStringResource(R.plurals.ui_reactions_count, total, total) + ": " +
         reactions.joinToString(" ") { it.emoji }
     // what was there when first drawn doesn't animate, so scrolling past stays still
@@ -113,25 +126,35 @@ private fun ReactionPill(reactions: List<ReactionChip>, reduced: Boolean, onClic
         }
     }
     val pill = RoundedCornerShape(50)
+    val emojiCount = reactions.sumOf { it.count }
     // no clipping here: an arriving emoji starts larger than the pill
-    Box(
+    Row(
         modifier = modifier
             .graphicsLayer { scaleX = bump.value; scaleY = bump.value }
-            .border(2.dp, cs.surface, pill)
-            .background(cs.surfaceContainerHighest, pill)
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
+            .animateContentSize(spatialDefault()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(
-            Modifier.animateContentSize(spatialDefault()).heightIn(min = 28.dp)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+        // stickers stand on their own, with nothing drawn around them: one of each picture
+        val pictures = stickers.distinctBy { it.stickerId }.take(4)
+        pictures.forEach { sticker ->
+            key(sticker.stickerId) { StickerImage(sticker.path, Modifier.size(40.dp).rotate(5f)) }
+        }
+        if (stickers.size > 1 && stickers.size > pictures.size) DigitRollText(
+            "${stickers.size}", MaterialTheme.typography.labelMedium, cs.onSurfaceVariant
+        )
+        if (reactions.isNotEmpty()) Row(
+            Modifier.border(2.dp, cs.surface, pill).background(cs.surfaceContainerHighest, pill)
+                .heightIn(min = 28.dp).padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             reactions.take(3).forEach { reaction ->
                 key(reaction.emoji) { ArrivingEmoji(reaction.emoji, still = reduced || reaction.emoji in first.first) }
             }
-            if (total > 1) DigitRollText("$total", MaterialTheme.typography.labelMedium, cs.onSurfaceVariant,
+            if (emojiCount > 1) DigitRollText("$emojiCount", MaterialTheme.typography.labelMedium, cs.onSurfaceVariant,
                 Modifier.padding(start = 2.dp))
         }
     }
@@ -188,6 +211,20 @@ internal fun QuickReactionBar(
     }
 }
 
+/** The round button for reacting with a sticker, shown across from the held message. */
+@Composable
+internal fun StickerReactionButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick, shape = CircleShape, color = cs.surfaceContainerHigh, shadowElevation = 6.dp,
+        modifier = modifier.size(48.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_sticker_add), stringResource(R.string.ui_react_with_sticker))
+        }
+    }
+}
+
 @Composable
 private fun AnyEmojiField(onPick: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -208,6 +245,48 @@ private fun AnyEmojiField(onPick: (String) -> Unit) {
         )
         FilledIconButton(onClick = { onPick(emoji) }, enabled = valid, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Filled.Check, stringResource(R.string.ui_react))
+        }
+    }
+}
+
+/** The sticker library, to react with one. Favourites come first, then recent and received ones. */
+@Composable
+internal fun StickerReactionSheet(
+    stickers: List<StickerEntity>,
+    soundStickerIds: Set<String>,
+    onDownload: (StickerEntity) -> Unit,
+    onPick: (StickerEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AppBottomSheet(onDismiss = onDismiss) {
+        Text(
+            stringResource(R.string.ui_react_with_sticker),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() }
+        )
+        if (stickers.isEmpty()) Text(
+            stringResource(R.string.ui_no_stickers_to_react),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)
+        )
+        else LazyVerticalGrid(
+            GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            contentPadding = PaddingValues(12.dp)
+        ) {
+            items(stickers, key = { it.id }) { sticker ->
+                LaunchedEffect(sticker.id) { if (sticker.localPath == null) onDownload(sticker) }
+                val name = stringResource(R.string.ui_react_with_sticker)
+                Box(
+                    Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.large)
+                        .clickable(role = Role.Button, onClickLabel = name) { onPick(sticker) }
+                        .padding(4.dp)
+                ) {
+                    StickerImage(sticker.localPath, Modifier.fillMaxSize())
+                    if (sticker.id in soundStickerIds) Icon(
+                        Icons.AutoMirrored.Filled.VolumeUp, null,
+                        Modifier.align(Alignment.BottomStart).size(18.dp), tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }
@@ -241,14 +320,33 @@ internal fun ReactionPickerSheet(
     }
 }
 
-/** Who reacted to a message. Your own row can be tapped to take your reaction away. */
+/** One line of the reactions sheet: an emoji or a sticker, from one person. */
+private data class ReactionLine(
+    val key: String, val reactorJid: String, val name: String, val avatarPath: String?, val timestamp: Long,
+    val emoji: String? = null, val sticker: StickerReactionDao.Row? = null
+)
+
+/** Who reacted to a message. Your own rows can be tapped to take that reaction away. */
 @Composable
-internal fun ReactionsSheet(reactions: Flow<List<ReactionDao.Row>>, onRemoveMine: () -> Unit, onDismiss: () -> Unit) {
+internal fun ReactionsSheet(
+    reactions: Flow<List<ReactionDao.Row>>,
+    onRemoveMine: () -> Unit,
+    onDismiss: () -> Unit,
+    stickers: Flow<List<StickerReactionDao.Row>>,
+    onRemoveSticker: (String) -> Unit,
+    onPlaySticker: (String) -> Unit
+) {
     val context = LocalContext.current
     val rows by reactions.collectAsStateWithLifecycle(initialValue = null)
+    val stickerRows by stickers.collectAsStateWithLifecycle(initialValue = null)
     val you = stringResource(R.string.ui_you)
     AppBottomSheet(onDismiss = onDismiss) {
-        val list = rows
+        val emojiRows = rows
+        val pictureRows = stickerRows
+        val list = if (emojiRows == null || pictureRows == null) null else (
+            emojiRows.map { ReactionLine("e" + it.reactorJid, it.reactorJid, it.name, it.avatarPath, it.timestamp, emoji = it.emoji) } +
+                pictureRows.map { ReactionLine("s" + it.reactionId, it.reactorJid, it.name, it.avatarPath, it.timestamp, sticker = it) }
+            ).sortedByDescending { it.timestamp }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             Text(
                 if (list == null) stringResource(R.string.ui_reactions)
@@ -260,7 +358,7 @@ internal fun ReactionsSheet(reactions: Flow<List<ReactionDao.Row>>, onRemoveMine
                 list == null -> CircularProgressIndicator(Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
                 list.isEmpty() -> Text(stringResource(R.string.ui_no_reactions), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    itemsIndexed(list, key = { _, r -> r.reactorJid }) { i, row ->
+                    itemsIndexed(list, key = { _, r -> r.key }) { i, row ->
                         val mine = row.reactorJid == OWN_REACTOR
                         val name = when {
                             mine -> you
@@ -282,9 +380,22 @@ internal fun ReactionsSheet(reactions: Flow<List<ReactionDao.Row>>, onRemoveMine
                                     )
                                 },
                                 leadingContent = { Avatar(if (mine) null else row.avatarPath, 40.dp, fallback = AvatarFallback.Initial(name)) },
-                                trailingContent = { Text(row.emoji, fontSize = 24.sp) },
+                                trailingContent = {
+                                    val sticker = row.sticker
+                                    if (sticker == null) Text(row.emoji.orEmpty(), fontSize = 24.sp)
+                                    else Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (sticker.hasSound) IconButton(onClick = { onPlaySticker(sticker.stickerId) }) {
+                                            Icon(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.ui_play_sticker_sound))
+                                        }
+                                        StickerImage(sticker.stickerPath, Modifier.size(48.dp))
+                                    }
+                                },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = if (mine) Modifier.clickable(role = Role.Button) { onRemoveMine(); onDismiss() } else Modifier
+                                modifier = if (!mine) Modifier else Modifier.clickable(role = Role.Button) {
+                                    val sticker = row.sticker
+                                    if (sticker == null) onRemoveMine() else onRemoveSticker(sticker.reactionId)
+                                    onDismiss()
+                                }
                             )
                         }
                     }

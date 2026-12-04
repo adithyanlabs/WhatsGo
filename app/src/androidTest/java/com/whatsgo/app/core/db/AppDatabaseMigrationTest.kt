@@ -177,7 +177,7 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13,
                 AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17, AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20,
                 AppDatabase.MIGRATION_20_21, AppDatabase.MIGRATION_21_22, AppDatabase.MIGRATION_22_23,
-                AppDatabase.MIGRATION_23_24
+                AppDatabase.MIGRATION_23_24, AppDatabase.MIGRATION_24_25
             )
             .build()
         try {
@@ -281,6 +281,16 @@ class AppDatabaseMigrationTest {
         helper.createDatabase("migration-twenty-three.db", 23).close()
         helper.runMigrationsAndValidate("migration-twenty-three.db", 24, true, AppDatabase.MIGRATION_23_24).use { db ->
             db.query("SELECT COUNT(*) FROM parked_messages").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test fun twentyFourAddsStickerReactions() {
+        helper.createDatabase("migration-twenty-four.db", 24).close()
+        helper.runMigrationsAndValidate("migration-twenty-four.db", 25, true, AppDatabase.MIGRATION_24_25).use { db ->
+            db.query("SELECT COUNT(*) FROM sticker_reactions").use { cursor ->
                 assertEquals(true, cursor.moveToFirst())
                 assertEquals(0, cursor.getInt(0))
             }

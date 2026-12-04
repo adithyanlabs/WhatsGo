@@ -5,7 +5,7 @@ go 1.26.5
 require (
 	github.com/beeper/argo-go v1.1.2
 	github.com/elliotchance/orderedmap/v3 v3.1.0
-	github.com/polymorfa/hypermeow v0.0.0-20261125063645-23c739686dfb
+	github.com/polymorfa/hypermeow v0.0.0-20261204122221-e62c0afb93b1
 	github.com/purpshell/meowcaller v0.0.0-20260906234207-c48c3e2a243c
 	modernc.org/sqlite v1.62.0
 )
@@ -21,7 +21,7 @@ require (
 	github.com/pion/randutil v0.1.0 // indirect
 	github.com/pion/sctp v1.9.4 // indirect
 	github.com/pion/transport/v4 v4.0.1 // indirect
-	github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20260806162910-a2adef2e8a11 // indirect
+	github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20261204115741-f1acc0eb51ba // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/vektah/gqlparser/v2 v2.5.27 // indirect
 	modernc.org/libc v1.80.1 // indirect
@@ -36,7 +36,7 @@ require (
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab // indirect
-	github.com/rs/zerolog v1.35.1 // indirect
+	github.com/rs/zerolog v1.35.1
 	go.mau.fi/util v0.11.1 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect

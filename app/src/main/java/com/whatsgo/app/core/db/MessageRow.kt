@@ -38,6 +38,8 @@ data class MessageRow(
     val hasEditSource: Boolean,
     /** Reactions as "emoji US fromMe" entries separated by RS; null when there are none. */
     val reactions: String?,
+    /** Sticker reactions as "reactionId US stickerId US path US fromMe" entries separated by RS. */
+    val stickerReactions: String? = null,
     val previewUrl: String?,
     val previewTitle: String?,
     val previewDescription: String?,

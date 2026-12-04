@@ -73,6 +73,18 @@ data class MediaAttachment(
 @Immutable
 data class ReactionChip(val emoji: String, val count: Int, val mine: Boolean)
 
+/** A sticker someone reacted with. [path] is null until its picture has downloaded. */
+@Immutable
+data class StickerChip(val reactionId: String, val stickerId: String, val path: String?, val mine: Boolean)
+
+/** Reads the stickerReactions column of a message row. */
+internal fun stickerChips(raw: String?): List<StickerChip> =
+    raw.orEmpty().split('\u001E').mapNotNull { entry ->
+        val parts = entry.split('\u001F')
+        if (parts.size != 4) null
+        else StickerChip(parts[0], parts[1], parts[2].ifEmpty { null }, parts[3] == "1")
+    }
+
 /** Reads the reactions column of a message row: "emoji US fromMe" entries separated by RS. */
 internal fun reactionChips(raw: String?): List<ReactionChip> {
     if (raw.isNullOrEmpty()) return emptyList()
@@ -145,6 +157,7 @@ data class ChatMessage(
     val canEdit: Boolean = false,
     /** Reactions grouped by emoji, most used first. */
     val reactions: List<ReactionChip> = emptyList(),
+    val stickerReactions: List<StickerChip> = emptyList(),
     val isDeleted: Boolean = false,
     val showDeletedContent: Boolean = false,
     val deletedAt: Long = 0L,

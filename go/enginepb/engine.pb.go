@@ -72,6 +72,7 @@ const (
 	EventKind_GROUP_CHANGE           EventKind = 47
 	EventKind_MESSAGE_EDITED         EventKind = 48
 	EventKind_MESSAGE_REACTION       EventKind = 49
+	EventKind_STICKER_REACTION       EventKind = 50
 )
 
 // Enum value maps for EventKind.
@@ -125,6 +126,7 @@ var (
 		47: "GROUP_CHANGE",
 		48: "MESSAGE_EDITED",
 		49: "MESSAGE_REACTION",
+		50: "STICKER_REACTION",
 	}
 	EventKind_value = map[string]int32{
 		"EVENT_KIND_UNSPECIFIED": 0,
@@ -175,6 +177,7 @@ var (
 		"GROUP_CHANGE":           47,
 		"MESSAGE_EDITED":         48,
 		"MESSAGE_REACTION":       49,
+		"STICKER_REACTION":       50,
 	}
 )
 
@@ -3761,6 +3764,170 @@ func (x *MessageReactionEvent) GetTimestamp() int64 {
 	return 0
 }
 
+type StickerReactionEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChatJid       string                 `protobuf:"bytes,1,opt,name=chat_jid,json=chatJid,proto3" json:"chat_jid,omitempty"`
+	TargetId      string                 `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	ReactionId    string                 `protobuf:"bytes,3,opt,name=reaction_id,json=reactionId,proto3" json:"reaction_id,omitempty"`
+	ReactorJid    string                 `protobuf:"bytes,4,opt,name=reactor_jid,json=reactorJid,proto3" json:"reactor_jid,omitempty"`
+	Timestamp     int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	FromMe        bool                   `protobuf:"varint,6,opt,name=from_me,json=fromMe,proto3" json:"from_me,omitempty"`
+	Url           string                 `protobuf:"bytes,7,opt,name=url,proto3" json:"url,omitempty"`
+	DirectPath    string                 `protobuf:"bytes,8,opt,name=direct_path,json=directPath,proto3" json:"direct_path,omitempty"`
+	MediaKey      []byte                 `protobuf:"bytes,9,opt,name=media_key,json=mediaKey,proto3" json:"media_key,omitempty"`
+	FileEncSha256 []byte                 `protobuf:"bytes,10,opt,name=file_enc_sha256,json=fileEncSha256,proto3" json:"file_enc_sha256,omitempty"`
+	FileSha256    []byte                 `protobuf:"bytes,11,opt,name=file_sha256,json=fileSha256,proto3" json:"file_sha256,omitempty"`
+	FileLength    int64                  `protobuf:"varint,12,opt,name=file_length,json=fileLength,proto3" json:"file_length,omitempty"`
+	Mimetype      string                 `protobuf:"bytes,13,opt,name=mimetype,proto3" json:"mimetype,omitempty"`
+	Animated      bool                   `protobuf:"varint,14,opt,name=animated,proto3" json:"animated,omitempty"`
+	Width         int64                  `protobuf:"varint,15,opt,name=width,proto3" json:"width,omitempty"`
+	Height        int64                  `protobuf:"varint,16,opt,name=height,proto3" json:"height,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StickerReactionEvent) Reset() {
+	*x = StickerReactionEvent{}
+	mi := &file_engine_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StickerReactionEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StickerReactionEvent) ProtoMessage() {}
+
+func (x *StickerReactionEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StickerReactionEvent.ProtoReflect.Descriptor instead.
+func (*StickerReactionEvent) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *StickerReactionEvent) GetChatJid() string {
+	if x != nil {
+		return x.ChatJid
+	}
+	return ""
+}
+
+func (x *StickerReactionEvent) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
+}
+
+func (x *StickerReactionEvent) GetReactionId() string {
+	if x != nil {
+		return x.ReactionId
+	}
+	return ""
+}
+
+func (x *StickerReactionEvent) GetReactorJid() string {
+	if x != nil {
+		return x.ReactorJid
+	}
+	return ""
+}
+
+func (x *StickerReactionEvent) GetTimestamp() int64 {
+	if x != nil {
+		return x.Timestamp
+	}
+	return 0
+}
+
+func (x *StickerReactionEvent) GetFromMe() bool {
+	if x != nil {
+		return x.FromMe
+	}
+	return false
+}
+
+func (x *StickerReactionEvent) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *StickerReactionEvent) GetDirectPath() string {
+	if x != nil {
+		return x.DirectPath
+	}
+	return ""
+}
+
+func (x *StickerReactionEvent) GetMediaKey() []byte {
+	if x != nil {
+		return x.MediaKey
+	}
+	return nil
+}
+
+func (x *StickerReactionEvent) GetFileEncSha256() []byte {
+	if x != nil {
+		return x.FileEncSha256
+	}
+	return nil
+}
+
+func (x *StickerReactionEvent) GetFileSha256() []byte {
+	if x != nil {
+		return x.FileSha256
+	}
+	return nil
+}
+
+func (x *StickerReactionEvent) GetFileLength() int64 {
+	if x != nil {
+		return x.FileLength
+	}
+	return 0
+}
+
+func (x *StickerReactionEvent) GetMimetype() string {
+	if x != nil {
+		return x.Mimetype
+	}
+	return ""
+}
+
+func (x *StickerReactionEvent) GetAnimated() bool {
+	if x != nil {
+		return x.Animated
+	}
+	return false
+}
+
+func (x *StickerReactionEvent) GetWidth() int64 {
+	if x != nil {
+		return x.Width
+	}
+	return 0
+}
+
+func (x *StickerReactionEvent) GetHeight() int64 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
 var File_engine_proto protoreflect.FileDescriptor
 
 const file_engine_proto_rawDesc = "" +
@@ -4106,7 +4273,30 @@ const file_engine_proto_rawDesc = "" +
 	"reactorJid\x12\x17\n" +
 	"\afrom_me\x18\x04 \x01(\bR\x06fromMe\x12\x14\n" +
 	"\x05emoji\x18\x05 \x01(\tR\x05emoji\x12\x1c\n" +
-	"\ttimestamp\x18\x06 \x01(\x03R\ttimestamp*\xb8\a\n" +
+	"\ttimestamp\x18\x06 \x01(\x03R\ttimestamp\"\xe7\x03\n" +
+	"\x14StickerReactionEvent\x12\x19\n" +
+	"\bchat_jid\x18\x01 \x01(\tR\achatJid\x12\x1b\n" +
+	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12\x1f\n" +
+	"\vreaction_id\x18\x03 \x01(\tR\n" +
+	"reactionId\x12\x1f\n" +
+	"\vreactor_jid\x18\x04 \x01(\tR\n" +
+	"reactorJid\x12\x1c\n" +
+	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x17\n" +
+	"\afrom_me\x18\x06 \x01(\bR\x06fromMe\x12\x10\n" +
+	"\x03url\x18\a \x01(\tR\x03url\x12\x1f\n" +
+	"\vdirect_path\x18\b \x01(\tR\n" +
+	"directPath\x12\x1b\n" +
+	"\tmedia_key\x18\t \x01(\fR\bmediaKey\x12&\n" +
+	"\x0ffile_enc_sha256\x18\n" +
+	" \x01(\fR\rfileEncSha256\x12\x1f\n" +
+	"\vfile_sha256\x18\v \x01(\fR\n" +
+	"fileSha256\x12\x1f\n" +
+	"\vfile_length\x18\f \x01(\x03R\n" +
+	"fileLength\x12\x1a\n" +
+	"\bmimetype\x18\r \x01(\tR\bmimetype\x12\x1a\n" +
+	"\banimated\x18\x0e \x01(\bR\banimated\x12\x14\n" +
+	"\x05width\x18\x0f \x01(\x03R\x05width\x12\x16\n" +
+	"\x06height\x18\x10 \x01(\x03R\x06height*\xce\a\n" +
 	"\tEventKind\x12\x1a\n" +
 	"\x16EVENT_KIND_UNSPECIFIED\x10\x00\x12\v\n" +
 	"\aQR_CODE\x10\x01\x12\x10\n" +
@@ -4159,7 +4349,8 @@ const file_engine_proto_rawDesc = "" +
 	"\x11DOWNLOAD_PROGRESS\x10.\x12\x10\n" +
 	"\fGROUP_CHANGE\x10/\x12\x12\n" +
 	"\x0eMESSAGE_EDITED\x100\x12\x14\n" +
-	"\x10MESSAGE_REACTION\x101BL\n" +
+	"\x10MESSAGE_REACTION\x101\x12\x14\n" +
+	"\x10STICKER_REACTION\x102BL\n" +
 	"\x15com.whatsgo.app.protoH\x03P\x01Z/github.com/adithyanlabs/whatsgo/engine/enginepbb\x06proto3"
 
 var (
@@ -4175,7 +4366,7 @@ func file_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
+var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_engine_proto_goTypes = []any{
 	(EventKind)(0),                    // 0: whatsgo.engine.EventKind
 	(*MediaRef)(nil),                  // 1: whatsgo.engine.MediaRef
@@ -4227,6 +4418,7 @@ var file_engine_proto_goTypes = []any{
 	(*GroupChangeEvent)(nil),          // 47: whatsgo.engine.GroupChangeEvent
 	(*MessageEditedEvent)(nil),        // 48: whatsgo.engine.MessageEditedEvent
 	(*MessageReactionEvent)(nil),      // 49: whatsgo.engine.MessageReactionEvent
+	(*StickerReactionEvent)(nil),      // 50: whatsgo.engine.StickerReactionEvent
 }
 var file_engine_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -4247,7 +4439,7 @@ func file_engine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_engine_proto_rawDesc), len(file_engine_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   49,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

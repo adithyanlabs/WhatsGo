@@ -216,3 +216,7 @@ func (a *protoEventAdapter) OnMessageEdited(chatJID string, messageID string, se
 func (a *protoEventAdapter) OnMessageReaction(chatJID string, messageID string, reactorJID string, fromMe bool, emoji string, timestamp int64) {
 	a.emit(pb.EventKind_MESSAGE_REACTION, &pb.MessageReactionEvent{ChatJid: chatJID, MessageId: messageID, ReactorJid: reactorJID, FromMe: fromMe, Emoji: emoji, Timestamp: timestamp})
 }
+
+func (a *protoEventAdapter) OnStickerReaction(chatJID string, targetID string, reactionID string, reactorJID string, timestamp int64, fromMe bool, url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64, mimetype string, animated bool, width int64, height int64) {
+	a.emit(pb.EventKind_STICKER_REACTION, &pb.StickerReactionEvent{ChatJid: chatJID, TargetId: targetID, ReactionId: reactionID, ReactorJid: reactorJID, Timestamp: timestamp, FromMe: fromMe, Url: url, DirectPath: directPath, MediaKey: mediaKey, FileEncSha256: fileEncSHA256, FileSha256: fileSHA256, FileLength: fileLength, Mimetype: mimetype, Animated: animated, Width: width, Height: height})
+}
