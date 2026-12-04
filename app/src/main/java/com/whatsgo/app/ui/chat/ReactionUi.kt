@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -64,7 +65,7 @@ import com.whatsgo.app.core.PhoneFormatter
 import com.whatsgo.app.core.db.OWN_REACTOR
 import com.whatsgo.app.core.db.ReactionDao
 import com.whatsgo.app.core.db.StickerEntity
-import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.ui.res.painterResource
 import com.whatsgo.app.core.db.StickerReactionDao
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import com.whatsgo.app.ui.TimeFormatter
@@ -125,29 +126,35 @@ private fun ReactionPill(reactions: List<ReactionChip>, stickers: List<StickerCh
         }
     }
     val pill = RoundedCornerShape(50)
+    val emojiCount = reactions.sumOf { it.count }
     // no clipping here: an arriving emoji starts larger than the pill
-    Box(
+    Row(
         modifier = modifier
             .graphicsLayer { scaleX = bump.value; scaleY = bump.value }
-            .border(2.dp, cs.surface, pill)
-            .background(cs.surfaceContainerHighest, pill)
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
+            .animateContentSize(spatialDefault()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(
-            Modifier.animateContentSize(spatialDefault()).heightIn(min = 28.dp)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+        // stickers stand on their own, with nothing drawn around them: one of each picture
+        val pictures = stickers.distinctBy { it.stickerId }.take(4)
+        pictures.forEach { sticker ->
+            key(sticker.stickerId) { StickerImage(sticker.path, Modifier.size(40.dp).rotate(5f)) }
+        }
+        if (stickers.size > 1 && stickers.size > pictures.size) DigitRollText(
+            "${stickers.size}", MaterialTheme.typography.labelMedium, cs.onSurfaceVariant
+        )
+        if (reactions.isNotEmpty()) Row(
+            Modifier.border(2.dp, cs.surface, pill).background(cs.surfaceContainerHighest, pill)
+                .heightIn(min = 28.dp).padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // one of each picture: the count beside them says how many there are
-            stickers.distinctBy { it.stickerId }.take(4).forEach { sticker ->
-                key(sticker.stickerId) { StickerImage(sticker.path, Modifier.size(28.dp)) }
-            }
             reactions.take(3).forEach { reaction ->
                 key(reaction.emoji) { ArrivingEmoji(reaction.emoji, still = reduced || reaction.emoji in first.first) }
             }
-            if (total > 1) DigitRollText("$total", MaterialTheme.typography.labelMedium, cs.onSurfaceVariant,
+            if (emojiCount > 1) DigitRollText("$emojiCount", MaterialTheme.typography.labelMedium, cs.onSurfaceVariant,
                 Modifier.padding(start = 2.dp))
         }
     }
@@ -178,9 +185,7 @@ internal fun QuickReactionBar(
     onReact: (String) -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
-    emojis: List<String> = QuickReactions,
-    /** Adds a button for reacting with a sticker. */
-    onSticker: (() -> Unit)? = null
+    emojis: List<String> = QuickReactions
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -191,8 +196,7 @@ internal fun QuickReactionBar(
                 val grow by animateFloatAsState(if (chosen) 1.15f else 1f, spatialFast(), label = "reaction")
                 val name = stringResource(if (chosen) R.string.ui_remove_reaction_x else R.string.ui_react_with_x, emoji)
                 Box(
-                    // narrower with the extra button, so the bar still fits a small screen
-                    Modifier.size(width = if (onSticker == null) 48.dp else 40.dp, height = 48.dp).clip(CircleShape)
+                    Modifier.size(48.dp).clip(CircleShape)
                         .background(if (chosen) cs.primaryContainer else Color.Transparent)
                         .clickable(role = Role.Button) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -202,11 +206,21 @@ internal fun QuickReactionBar(
                     contentAlignment = Alignment.Center
                 ) { Text(emoji, fontSize = 24.sp, modifier = Modifier.scale(grow)) }
             }
-            val button = if (onSticker == null) Modifier else Modifier.size(width = 40.dp, height = 48.dp)
-            IconButton(onClick = onMore, modifier = button) { Icon(Icons.Filled.Add, stringResource(R.string.ui_more_reactions)) }
-            if (onSticker != null) IconButton(onClick = onSticker, modifier = button) {
-                Icon(Icons.Filled.EmojiEmotions, stringResource(R.string.ui_react_with_sticker))
-            }
+            IconButton(onClick = onMore) { Icon(Icons.Filled.Add, stringResource(R.string.ui_more_reactions)) }
+        }
+    }
+}
+
+/** The round button for reacting with a sticker, shown across from the held message. */
+@Composable
+internal fun StickerReactionButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick, shape = CircleShape, color = cs.surfaceContainerHigh, shadowElevation = 6.dp,
+        modifier = modifier.size(48.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_sticker_add), stringResource(R.string.ui_react_with_sticker))
         }
     }
 }
