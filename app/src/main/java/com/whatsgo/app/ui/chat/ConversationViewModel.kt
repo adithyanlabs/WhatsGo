@@ -44,6 +44,7 @@ import com.whatsgo.app.data.media.VoicePlayer
 
 import android.app.Application
 import com.whatsgo.app.ui.chat.models.reactionChips
+import com.whatsgo.app.ui.chat.models.stickerChips
 import com.whatsgo.app.core.ViewOnceContent
 import com.whatsgo.app.core.GroupSender
 import com.whatsgo.app.core.EDIT_HISTORY_KEY
@@ -961,6 +962,7 @@ class ConversationViewModel(
             }?.let { LinkPreview(it, previewTitle.orEmpty(), previewDescription.orEmpty(), previewThumbnail) }
                 ?.takeIf { it.target != null },
             reactions = if (isDeleted) emptyList() else reactionChips(reactions),
+            stickerReactions = if (isDeleted) emptyList() else stickerChips(stickerReactions),
             canEdit = canEditContent(
                 chatJid, messageId, fromMe, isDeleted, isForwarded, status, mediaType, mediaCaption, hasEditSource
             )

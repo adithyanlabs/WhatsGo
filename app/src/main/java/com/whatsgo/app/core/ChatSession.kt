@@ -8,6 +8,7 @@ import android.util.Base64
 import com.whatsgo.app.core.db.OWN_REACTOR
 
 import com.whatsgo.app.core.db.ReactionEntity
+import com.whatsgo.app.core.db.StickerReactionEntity
 
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -228,6 +229,7 @@ class ChatSession(
         class Forwarded(val id: String) : Op()
         class Edit(val chatJid: String, val id: String, val senderJid: String, val fromMe: Boolean, val text: String) : Op()
         class Reaction(val id: String, val reactor: String, val emoji: String, val ts: Long) : Op()
+        class StickerReaction(val reaction: StickerReactionEntity) : Op()
         class Receipt(val id: String, val jid: String, val kind: String, val ts: Long) : Op() {
             val isHistory: Boolean get() = kind == HISTORY_READ || kind == HISTORY_DELIVERED
         }
@@ -760,6 +762,18 @@ class ChatSession(
         override fun onMessageReaction(chatJID: String, messageID: String, reactorJID: String, fromMe: Boolean, emoji: String, timestamp: Long) {
             ops.trySend(Op.Reaction(messageID, if (fromMe) OWN_REACTOR else reactorJID, emoji, timestamp))
         }
+        override fun onStickerReaction(
+            chatJID: String, targetID: String, reactionID: String, reactorJID: String, timestamp: Long, fromMe: Boolean,
+            url: String, directPath: String, mediaKey: ByteArray, fileEncSHA256: ByteArray, fileSHA256: ByteArray,
+            fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long
+        ) {
+            val sound = runCatching { client.takeStickerSound(reactionID) }.getOrNull()?.takeIf { it.isNotEmpty() }
+            if (fileEncSHA256.isEmpty()) return
+            saveSticker(url, directPath, mediaKey, fileEncSHA256, fileSHA256, fileLength, mimetype, animated, width, height, false, sound, fetch = true)
+            ops.trySend(Op.StickerReaction(StickerReactionEntity(
+                reactionID, targetID, if (fromMe) OWN_REACTOR else reactorJID, fileEncSHA256.toHex(), timestamp, sound
+            )))
+        }
         override fun onReceiptInfo(messageID: String, jid: String, kind: String, timestamp: Long) {
             ops.trySend(Op.Receipt(messageID, jid, kind, timestamp))
         }
@@ -894,6 +908,8 @@ class ChatSession(
                                 store("revoke") {
                                     db.messageDao().markDeleted(id, System.currentTimeMillis() / 1000)
                                     db.receiptDao().deleteFor(listOf(id))
+                                    // a sticker reaction is taken back the same way as a message
+                                    db.stickerReactionDao().remove(id)
                                     sweepViewOnceFiles()
                                 }
                             }
@@ -903,6 +919,11 @@ class ChatSession(
                                 store("pin") {
                                     db.messageDao().setPinned(pin.id, pin.pinned, if (pin.pinned) pin.at * 1000 else 0L, pin.exp * 1000)
                                 }
+                            }
+                            is Op.StickerReaction -> {
+                                flush(batch)
+                                val reaction = cur.reaction
+                                store("sticker reaction") { db.stickerReactionDao().upsert(reaction) }
                             }
                             is Op.Forwarded -> {
                                 flush(batch)
@@ -2263,6 +2284,7 @@ class ChatSession(
                     db.messageDao().deleteByIds(chunk)
                     db.receiptDao().deleteFor(chunk)
                     db.reactionDao().deleteFor(chunk)
+                    db.stickerReactionDao().deleteFor(chunk)
                 }
             }
             sweepViewOnceFiles()
@@ -2596,7 +2618,7 @@ class ChatSession(
     private fun saveSticker(
         url: String, directPath: String, mediaKey: ByteArray?, encSha: ByteArray?, sha: ByteArray?,
         fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long, favorite: Boolean,
-        soundRef: ByteArray? = null
+        soundRef: ByteArray? = null, fetch: Boolean = false
     ) {
         if (encSha == null || encSha.isEmpty()) return
         val id = encSha.toHex()
@@ -2610,6 +2632,8 @@ class ChatSession(
                 if (sha != null && sha.isNotEmpty()) db.stickerDao().updateDownloadDetails(id, url, directPath, mediaKey ?: ByteArray(0), sha, fileLength)
                 if (favorite) db.stickerDao().setFavorite(id, true)
                 soundRef?.let { db.stickerDao().setSoundRefIfMissing(id, it) }
+                // shown straight away under a message, so it can't wait until someone opens the panel
+                if (fetch) db.stickerDao().getById(id)?.takeIf { it.localPath == null }?.let(::downloadSticker)
                 // a fresh copy of a picture that failed is a new chance to fetch it
                 if (sha != null && (_failedStickers.value.isNotEmpty() || _goneStickers.value.isNotEmpty())) {
                     val same = db.stickerDao().findByContent(sha).mapTo(HashSet()) { it.id }

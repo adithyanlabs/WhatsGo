@@ -25,6 +25,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import com.whatsgo.app.ui.chat.models.ReactionChip
+import com.whatsgo.app.ui.chat.models.StickerChip
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,26 +78,33 @@ internal val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "
  * springs in and out, a new emoji drops into it, and it bumps when the count changes.
  */
 @Composable
-internal fun ReactionChips(reactions: List<ReactionChip>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReactionChips(
+    reactions: List<ReactionChip>, onClick: () -> Unit, modifier: Modifier = Modifier,
+    stickers: List<StickerChip> = emptyList()
+) {
     val reduced = rememberReducedMotion()
     // the last ones are kept, so there is something to show while the pill leaves
     var shown by remember { mutableStateOf(reactions) }
-    if (reactions.isNotEmpty()) shown = reactions
+    var shownStickers by remember { mutableStateOf(stickers) }
+    if (reactions.isNotEmpty() || stickers.isNotEmpty()) {
+        shown = reactions
+        shownStickers = stickers
+    }
     AnimatedVisibility(
-        visible = reactions.isNotEmpty(),
+        visible = reactions.isNotEmpty() || stickers.isNotEmpty(),
         enter = if (reduced) fadeIn(effectsDefault())
         else scaleIn(spatialFast(), initialScale = 0.3f) + fadeIn(effectsDefault()) + expandVertically(spatialDefault()),
         exit = if (reduced) fadeOut(effectsFast())
         else scaleOut(spatialDefault(), targetScale = 0.3f) + fadeOut(effectsDefault()) + shrinkVertically(spatialDefault())
     ) {
-        ReactionPill(shown, reduced, onClick, modifier)
+        ReactionPill(shown, shownStickers, reduced, onClick, modifier)
     }
 }
 
 @Composable
-private fun ReactionPill(reactions: List<ReactionChip>, reduced: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun ReactionPill(reactions: List<ReactionChip>, stickers: List<StickerChip>, reduced: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
-    val total = reactions.sumOf { it.count }
+    val total = reactions.sumOf { it.count } + stickers.size
     val label = pluralStringResource(R.plurals.ui_reactions_count, total, total) + ": " +
         reactions.joinToString(" ") { it.emoji }
     // what was there when first drawn doesn't animate, so scrolling past stays still
@@ -128,6 +136,10 @@ private fun ReactionPill(reactions: List<ReactionChip>, reduced: Boolean, onClic
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            // one of each picture: the count beside them says how many there are
+            stickers.distinctBy { it.stickerId }.take(4).forEach { sticker ->
+                key(sticker.stickerId) { StickerImage(sticker.path, Modifier.size(28.dp)) }
+            }
             reactions.take(3).forEach { reaction ->
                 key(reaction.emoji) { ArrivingEmoji(reaction.emoji, still = reduced || reaction.emoji in first.first) }
             }

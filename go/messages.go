@@ -72,6 +72,12 @@ func (c *Client) dispatchContent(e *events.Message) {
 	if st != nil {
 		quotedID, quotedText, quotedSender := c.quoteOf(st.GetContextInfo())
 		c.keepStickerSound(e.Info.ID, st.GetAudioMessage())
+		if target := stickerReactionTarget(e); target != "" {
+			c.cb.OnStickerReaction(chat.String(), target, e.Info.ID, sender.String(), e.Info.Timestamp.Unix(), e.Info.IsFromMe,
+				st.GetURL(), st.GetDirectPath(), nonNilBytes(st.GetMediaKey()), nonNilBytes(st.GetFileEncSHA256()), nonNilBytes(st.GetFileSHA256()),
+				int64(st.GetFileLength()), st.GetMimetype(), st.GetIsAnimated(), int64(st.GetWidth()), int64(st.GetHeight()))
+			return
+		}
 		c.cb.OnStickerMessage(chat.String(), sender.String(), e.Info.ID, e.Info.Timestamp.Unix(), e.Info.IsFromMe,
 			st.GetURL(), st.GetDirectPath(), nonNilBytes(st.GetMediaKey()), nonNilBytes(st.GetFileEncSHA256()), nonNilBytes(st.GetFileSHA256()),
 			int64(st.GetFileLength()), st.GetMimetype(), st.GetIsAnimated(), int64(st.GetWidth()), int64(st.GetHeight()),

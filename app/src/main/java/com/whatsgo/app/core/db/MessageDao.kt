@@ -263,6 +263,10 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
            (m.editSource IS NOT NULL OR COALESCE(length(m.mediaKey), 0) > 0) AS hasEditSource,
            (SELECT group_concat(r.emoji || char(31) || (r.reactorJid = 'me'), char(30))
               FROM reactions r WHERE r.messageId = m.messageId) AS reactions,
+           (SELECT group_concat(x.reactionId || char(31) || x.stickerId || char(31) ||
+                  COALESCE(s.localPath, '') || char(31) || (x.reactorJid = 'me'), char(30))
+              FROM sticker_reactions x LEFT JOIN stickers s ON s.id = x.stickerId
+              WHERE x.targetId = m.messageId) AS stickerReactions,
            c.name AS senderName,
            q.text AS origText, q.fromMe AS origFromMe, q.senderJid AS origSenderJid,
            q.mediaType AS origMediaType, qc.name AS origSenderName,

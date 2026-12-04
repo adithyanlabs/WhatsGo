@@ -60,6 +60,7 @@ interface LegacyLoginCallback {
     fun onGroupChange(groupJID: String, changeJSON: String, timestamp: Long)
     fun onMessageEdited(chatJID: String, messageID: String, senderJID: String, fromMe: Boolean, text: String, timestamp: Long)
     fun onMessageReaction(chatJID: String, messageID: String, reactorJID: String, fromMe: Boolean, emoji: String, timestamp: Long)
+    fun onStickerReaction(chatJID: String, targetID: String, reactionID: String, reactorJID: String, timestamp: Long, fromMe: Boolean, url: String, directPath: String, mediaKey: ByteArray, fileEncSHA256: ByteArray, fileSHA256: ByteArray, fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long)
     fun onCommitRequest(token: Long)
     fun onEventLost()
 }
@@ -116,6 +117,7 @@ open class NoopLoginCallback : LegacyLoginCallback {
     override fun onGroupChange(groupJID: String, changeJSON: String, timestamp: Long) = Unit
     override fun onMessageEdited(chatJID: String, messageID: String, senderJID: String, fromMe: Boolean, text: String, timestamp: Long) = Unit
     override fun onMessageReaction(chatJID: String, messageID: String, reactorJID: String, fromMe: Boolean, emoji: String, timestamp: Long) = Unit
+    override fun onStickerReaction(chatJID: String, targetID: String, reactionID: String, reactorJID: String, timestamp: Long, fromMe: Boolean, url: String, directPath: String, mediaKey: ByteArray, fileEncSHA256: ByteArray, fileSHA256: ByteArray, fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long) = Unit
 }
 
 class ProtoEventSink(private val callback: LegacyLoginCallback, scope: CoroutineScope) : EventSink {
@@ -327,6 +329,10 @@ class ProtoEventSink(private val callback: LegacyLoginCallback, scope: Coroutine
             EventKind.MESSAGE_REACTION_VALUE -> {
                 val event = MessageReactionEvent.parseFrom(payload)
                 callback.onMessageReaction(event.chatJid, event.messageId, event.reactorJid, event.fromMe, event.emoji, event.timestamp)
+            }
+            EventKind.STICKER_REACTION_VALUE -> {
+                val event = StickerReactionEvent.parseFrom(payload)
+                callback.onStickerReaction(event.chatJid, event.targetId, event.reactionId, event.reactorJid, event.timestamp, event.fromMe, event.url, event.directPath, event.mediaKey.toByteArray(), event.fileEncSha256.toByteArray(), event.fileSha256.toByteArray(), event.fileLength, event.mimetype, event.animated, event.width, event.height)
             }
             else -> Unit
         }

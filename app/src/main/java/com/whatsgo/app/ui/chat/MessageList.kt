@@ -471,6 +471,7 @@ fun SwipeableMessageBubble(
                 // the pill overlaps the bubble's bottom edge, as in WhatsApp
                 ReactionChips(
                     if (message.isDeleted) emptyList() else message.reactions,
+                    stickers = if (message.isDeleted) emptyList() else message.stickerReactions,
                     onClick = { if (selectionMode) onToggle() else onReactionsClick(message) },
                     modifier = Modifier.padding(horizontal = 10.dp).offset(y = (-6).dp)
                 )
