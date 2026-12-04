@@ -115,13 +115,12 @@ jobs:
               -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release upload "v$version" "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/SHA256SUMS" --clobber
           else
-            flags=()
-            if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+            # only the nightly channel is marked as a pre-release
             gh release create "v$version" \
               "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/SHA256SUMS" \
               --target "$GITHUB_SHA" \
               --title "WhatsGo v$version" \
-              --generate-notes "${flags[@]}"
+              --generate-notes
           fi
 
       - name: Keep the R8 mapping for crash reports
