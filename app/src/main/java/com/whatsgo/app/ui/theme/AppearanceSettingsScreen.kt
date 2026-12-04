@@ -207,6 +207,36 @@ fun AppearanceScreenContent(screen: AppearanceScreen, viewModel: ThemeViewModel 
     ) {
         Spacer(Modifier.height(12.dp))
         if (screen == AppearanceScreen.CHAT) ChatPatternSection(settings.chatPattern, viewModel)
+        if (screen == AppearanceScreen.HOME) {
+            SettingsToggleItem(
+                icon = Icons.Filled.Badge,
+                title = stringResource(R.string.ui_home_title_account_name),
+                subtitle = stringResource(R.string.ui_home_title_account_name_summary),
+                checked = settings.homeTitleAccountName,
+                onCheckedChange = viewModel::setHomeTitleAccountName,
+                index = 0, count = 3
+            )
+            SettingsToggleItem(
+                icon = Icons.Filled.EditOff,
+                title = stringResource(R.string.ui_hide_new_chat),
+                subtitle = stringResource(R.string.ui_hide_new_chat_summary),
+                checked = settings.homeHideNewChat,
+                onCheckedChange = viewModel::setHomeHideNewChat,
+                index = 1, count = 3
+            )
+            SettingsToggleItem(
+                icon = Icons.Filled.Archive,
+                title = stringResource(R.string.ui_archived_in_list),
+                subtitle = stringResource(R.string.ui_archived_in_list_summary),
+                checked = settings.homeArchivedInList,
+                onCheckedChange = viewModel::setHomeArchivedInList,
+                index = 2, count = 3
+            )
+            Spacer(Modifier.height(24.dp))
+            SettingsSectionLabel(stringResource(R.string.ui_avatar_shape))
+            AvatarStylePicker(settings.avatarStyle, viewModel::setAvatarStyle)
+            Spacer(Modifier.height(24.dp))
+        }
         SettingsSectionLabel(stringResource(R.string.ui_wallpaper))
         when (screen) {
             AppearanceScreen.HOME -> WallpaperSetting(
@@ -236,6 +266,35 @@ fun AppearanceScreenContent(screen: AppearanceScreen, viewModel: ThemeViewModel 
                 onWallpaperChange = viewModel::setWallpaper,
                 onDimChange = viewModel::setWallpaperDim
             )
+        }
+    }
+}
+
+/** Each choice is drawn in its own shape, so there is nothing to imagine. */
+@Composable
+private fun AvatarStylePicker(selected: AvatarStyle, onSelect: (AvatarStyle) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        AvatarStyle.entries.forEach { style ->
+            val on = style == selected
+            val label = stringResource(
+                when (style) {
+                    AvatarStyle.CIRCLE -> R.string.ui_shape_circle
+                    AvatarStyle.SQUIRCLE -> R.string.ui_shape_squircle
+                    AvatarStyle.COOKIE -> R.string.ui_shape_cookie
+                    AvatarStyle.CLOVER -> R.string.ui_shape_clover
+                }
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .selectable(selected = on, role = Role.RadioButton) { onSelect(style) }
+                    .padding(8.dp)
+            ) {
+                Box(Modifier.size(56.dp).clip(style.shape()).background(if (on) cs.primary else cs.surfaceContainerHighest))
+                Spacer(Modifier.height(6.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, color = if (on) cs.primary else cs.onSurfaceVariant)
+            }
         }
     }
 }

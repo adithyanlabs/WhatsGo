@@ -38,6 +38,12 @@ class UpdatesViewModel(private val session: ChatSession) : ViewModel() {
         .map { rows -> rows.associate { it.statusId to it.count } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** Null until read, so the viewer does not decide its order before knowing who is hidden. */
+    val hiddenSenders: StateFlow<Set<String>?> = session.observeHiddenStatusSenders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setHidden(senderJid: String, hidden: Boolean) = session.setStatusHidden(statusPerson(senderJid), hidden)
+
     val contacts = session.observeContacts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -105,3 +111,6 @@ internal fun statusContact(contacts: List<ContactEntity>, sender: String): Conta
     val key = normalized(sender)
     return contacts.firstOrNull { normalized(it.jid) == key }
 }
+
+/** A poster's address without the device number some statuses carry. */
+fun statusPerson(senderJid: String): String = senderJid.replace(Regex(":\\d+@"), "@")

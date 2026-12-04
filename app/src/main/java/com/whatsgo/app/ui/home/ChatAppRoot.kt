@@ -1,11 +1,7 @@
 package com.whatsgo.app.ui.home
 
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.animation.core.animateFloatAsState
 import com.whatsgo.app.di.appContainer
 import com.whatsgo.app.ui.chat.NowPlayingBar
 import com.whatsgo.app.ui.chat.rememberNowPlaying
@@ -122,19 +118,6 @@ fun ChatAppRoot(
         var searchActive by rememberSaveable { mutableStateOf(false) }
         var searchQuery by rememberSaveable { mutableStateOf("") }
         var menuExpanded by remember { mutableStateOf(false) }
-        // the floating bar tucks away while a list is scrolled down, and returns on scrolling up
-        var navHidden by remember { mutableStateOf(false) }
-        val navShown by animateFloatAsState(if (navHidden) 0f else 1f, spatialDefault(), label = "nav-shown")
-        val hideNavOnScroll = remember {
-            object : NestedScrollConnection {
-                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (source == NestedScrollSource.UserInput) {
-                        if (available.y < -12f) navHidden = true else if (available.y > 12f) navHidden = false
-                    }
-                    return Offset.Zero
-                }
-            }
-        }
         val bottomPagerState = rememberPagerState(initialPage = 0) { BottomDest.entries.size }
         val selectedBottom = BottomDest.entries[bottomPagerState.currentPage]
         // one swipe moves one tab: a fling never lands further than a neighbour of the tab last at rest,
@@ -156,11 +139,17 @@ fun ChatAppRoot(
         var showChannelActions by rememberSaveable { mutableStateOf(false) }
         var selectedIds by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
         var showArchived by rememberSaveable { mutableStateOf(false) }
+        var showHomeSettings by rememberSaveable { mutableStateOf(false) }
+        val hiddenStatusSenders by updatesViewModel.hiddenSenders.collectAsStateWithLifecycle()
         var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
         var settingsCategory by rememberSaveable { mutableStateOf<String?>(null) }
         var showProfileSettings by rememberSaveable { mutableStateOf(false) }
         val selectionMode = selectedIds.isNotEmpty()
         val archivedHasUnread = remember(archivedChats) { archivedChats.any { it.unread > 0 } }
+        val archivedHeader: (@Composable () -> Unit)? =
+            if (themeSettings.homeArchivedInList && archivedChats.isNotEmpty() && searchQuery.isBlank()) {
+                { ArchivedRow(archivedChats.size, archivedHasUnread) { showArchived = true } }
+            } else null
         val toggleSelect: (ChatItem) -> Unit = { chat ->
             selectedIds = if (chat.id in selectedIds) selectedIds - chat.id else selectedIds + chat.id
         }
@@ -211,7 +200,6 @@ fun ChatAppRoot(
             }
         }
 
-        LaunchedEffect(selectedBottom, searchActive, selectionMode) { navHidden = false }
         LaunchedEffect(selectedBottom) {
             if (selectedBottom != BottomDest.SETTINGS) settingsCategory = null
         }
@@ -282,6 +270,9 @@ fun ChatAppRoot(
                 && !showProfileSettings
                 && !showStatusComposer
 
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.whatsgo.app.ui.theme.LocalAvatarStyle provides themeSettings.avatarStyle
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -359,7 +350,7 @@ fun ChatAppRoot(
                                     pagerSnapDistance = oneTabPerSwipe,
                                     snapAnimationSpec = spring(dampingRatio = 0.9f, stiffness = 350f)
                                 ),
-                                modifier = Modifier.fillMaxSize().nestedScroll(hideNavOnScroll)
+                                modifier = Modifier.fillMaxSize()
                             ) { page ->
                                 val dest = BottomDest.entries[page]
                                 val overWallpaper = homeWallpaper != null &&
@@ -373,7 +364,8 @@ fun ChatAppRoot(
                                             val sel = chats.filter { it.id in selectedIds }
                                             val allPinned = sel.isNotEmpty() && sel.all { it.isPinned }
                                             ChatTopBar(
-                                                title = stringResource(currentTab.labelRes),
+                                                title = ownProfile.name.takeIf { themeSettings.homeTitleAccountName && it.isNotBlank() }
+                                                    ?: stringResource(R.string.ui_app_title),
                                                 query = searchQuery,
                                                 onQueryChange = { value ->
                                                     searchQuery = value
@@ -393,6 +385,10 @@ fun ChatAppRoot(
                                                 },
                                                 archivedHasUnread = archivedHasUnread,
                                                 onArchiveClick = { showArchived = true },
+                                                onHomeSettings = { showHomeSettings = true },
+                                                showArchive = !themeSettings.homeArchivedInList,
+                                                // with the floating button hidden, the menu is the way to start a chat
+                                                onNewChat = { showNewChat = true }.takeIf { themeSettings.homeHideNewChat },
                                                 selectionCount = selectedIds.size,
                                                 selectionAllPinned = allPinned,
                                                 onSelectionClose = { selectedIds = emptySet() },
@@ -405,6 +401,17 @@ fun ChatAppRoot(
                                                     selectedIds = emptySet()
                                                 },
                                                 onSelectionDelete = { showDeleteDialog = true },
+                                                onSelectAll = {
+                                                    // only what the current filter or search is showing
+                                                    val shown = when {
+                                                        currentTab == TopTab.UNREAD -> unreadChats
+                                                        searchQuery.isNotBlank() -> searchResults
+                                                        currentTab == TopTab.CHATS -> directChats
+                                                        currentTab == TopTab.GROUPS -> groupChats
+                                                        else -> allChats
+                                                    }
+                                                    selectedIds = selectedIds + shown.map { it.id }
+                                                },
                                                 containerColor = chromeColor
                                             )
                                             HistorySyncCard(historyProgress)
@@ -428,7 +435,18 @@ fun ChatAppRoot(
                                         else -> SimpleDestinationTopBar(
                                             title = stringResource(dest.labelRes),
                                             containerColor = chromeColor
-                                        )
+                                        ) {
+                                            if (dest == BottomDest.SETTINGS) {
+                                                // asks to confirm before anything is removed
+                                                androidx.compose.material3.IconButton(onClick = { showLogoutDialog = true }) {
+                                                    androidx.compose.material3.Icon(
+                                                        androidx.compose.material.icons.Icons.AutoMirrored.Filled.Logout,
+                                                        contentDescription = stringResource(R.string.ui_log_out),
+                                                        tint = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
 
                                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -456,7 +474,8 @@ fun ChatAppRoot(
                                                         selectedIds = selectedIds,
                                                         onChatLongClick = toggleSelect,
                                                         onAvatarClick = onAvatarTap,
-                                                        loading = !chatsLoaded
+                                                        loading = !chatsLoaded,
+                                                        header = archivedHeader
                                                     )
                                                     TopTab.CHATS -> ChatList(
                                                         chats = if (searchQuery.isBlank()) directChats else searchResults,
@@ -467,7 +486,8 @@ fun ChatAppRoot(
                                                         selectedIds = selectedIds,
                                                         onChatLongClick = toggleSelect,
                                                         onAvatarClick = onAvatarTap,
-                                                        loading = !chatsLoaded
+                                                        loading = !chatsLoaded,
+                                                        header = archivedHeader
                                                     )
                                                     TopTab.GROUPS -> ChatList(
                                                         chats = if (searchQuery.isBlank()) groupChats else searchResults,
@@ -478,7 +498,8 @@ fun ChatAppRoot(
                                                         selectedIds = selectedIds,
                                                         onChatLongClick = toggleSelect,
                                                         onAvatarClick = onAvatarTap,
-                                                        loading = !chatsLoaded
+                                                        loading = !chatsLoaded,
+                                                        header = archivedHeader
                                                     )
                                                     TopTab.UNREAD -> ChatList(
                                                         chats = unreadChats,
@@ -489,7 +510,8 @@ fun ChatAppRoot(
                                                         selectedIds = selectedIds,
                                                         onChatLongClick = toggleSelect,
                                                         onAvatarClick = onAvatarTap,
-                                                        loading = !chatsLoaded
+                                                        loading = !chatsLoaded,
+                                                        header = archivedHeader
                                                     )
                                                 }
                                             }
@@ -509,12 +531,13 @@ fun ChatAppRoot(
                                                 channels = channelChats,
                                                 channelsLoaded = channelsLoaded,
                                                 onOpenChannel = openChat,
-                                                onAddChannel = { showChannelActions = true }
+                                                onAddChannel = { showChannelActions = true },
+                                                hiddenSenders = hiddenStatusSenders.orEmpty(),
+                                                onSetHidden = updatesViewModel::setHidden
                                             )
 
                                             BottomDest.SETTINGS -> SettingsScreen(
-                                                onNavigateToCategory = { settingsCategory = it },
-                                                onLogout = { showLogoutDialog = true }
+                                                onNavigateToCategory = { settingsCategory = it }
                                             )
 
                                             BottomDest.CALLS -> CallsScreen(
@@ -534,7 +557,8 @@ fun ChatAppRoot(
                     }
 
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = selectedBottom == BottomDest.CHATS && !selectionMode && !searchActive,
+                        visible = selectedBottom == BottomDest.CHATS && !selectionMode && !searchActive &&
+                            !themeSettings.homeHideNewChat,
                         enter = androidx.compose.animation.scaleIn(com.whatsgo.app.ui.theme.spatialFast()) +
                             androidx.compose.animation.fadeIn(com.whatsgo.app.ui.theme.effectsDefault()),
                         exit = androidx.compose.animation.scaleOut(com.whatsgo.app.ui.theme.effectsFast()) +
@@ -543,8 +567,6 @@ fun ChatAppRoot(
                             .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
                             .padding(end = 16.dp, bottom = FloatingNavClearance - 6.dp)
-                            // drops towards the corner as the bar tucks away
-                            .graphicsLayer { translationY = (1f - navShown) * 76.dp.toPx() }
                     ) {
                         androidx.compose.material3.FloatingActionButton(
                             onClick = { showNewChat = true },
@@ -569,11 +591,11 @@ fun ChatAppRoot(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 20.dp)
-                            .graphicsLayer {
-                                translationY = (1f - navShown) * 140.dp.toPx()
-                                alpha = navShown.coerceIn(0f, 1f)
-                            }
                     )
+
+                    AppearanceShortcutLayer(
+                        com.whatsgo.app.ui.theme.AppearanceScreen.HOME, showHomeSettings
+                    ) { showHomeSettings = false }
 
                     ProfileSettingsOverlay(
                         visible = showProfileSettings,
@@ -699,6 +721,7 @@ fun ChatAppRoot(
             )
 
 
+        }
         }
     }
 }

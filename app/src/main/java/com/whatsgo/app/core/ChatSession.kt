@@ -2892,6 +2892,13 @@ class ChatSession(
     fun observeStatuses(): Flow<List<StatusEntity>> = db.statusDao().observeAll()
     fun observeKeepDeletedStatuses(): Flow<Boolean> = settingsRepo.observeBoolean("anti_delete_messages", false)
 
+    /** People whose status updates are tucked into the Hidden section, on this phone only. */
+    fun observeHiddenStatusSenders(): Flow<Set<String>> = settingsRepo.observeStringSet("hidden_status_senders")
+
+    fun setStatusHidden(person: String, hidden: Boolean) {
+        scope.launch { settingsRepo.setInStringSet("hidden_status_senders", person, hidden) }
+    }
+
     fun sendTextStatus(text: String, backgroundColor: Long): Boolean {
         if (text.isBlank()) return false
         postStatus("text", text, backgroundColor, null) { client.sendTextStatus(text, backgroundColor) }

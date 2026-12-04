@@ -1,5 +1,11 @@
 package com.whatsgo.app.ui.updates
 
+import com.whatsgo.app.ui.components.ConfirmDialog
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.combinedClickable
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -98,10 +104,29 @@ fun UpdatesScreen(
     channels: List<ChatItem> = emptyList(),
     channelsLoaded: Boolean = true,
     onOpenChannel: (ChatItem) -> Unit = {},
-    onAddChannel: () -> Unit = {}
+    onAddChannel: () -> Unit = {},
+    hiddenSenders: Set<String> = emptySet(),
+    onSetHidden: (String, Boolean) -> Unit = { _, _ -> }
 ) {
+    val (hiddenGroups, shownGroups) = remember(contactGroups, hiddenSenders) {
+        contactGroups.partition { statusPerson(it.senderJid) in hiddenSenders }
+    }
     // unseen people first, then those already watched
-    val ordered = remember(contactGroups) { contactGroups.filter { !it.allViewed } + contactGroups.filter { it.allViewed } }
+    val ordered = remember(shownGroups) { shownGroups.filter { !it.allViewed } + shownGroups.filter { it.allViewed } }
+    var hiddenOpen by rememberSaveable { mutableStateOf(false) }
+    // the person being asked about; hiding or showing again is confirmed first
+    var asking by remember { mutableStateOf<ContactStatusGroup?>(null) }
+    asking?.let { group ->
+        val isHidden = statusPerson(group.senderJid) in hiddenSenders
+        val name = group.senderName.ifBlank { group.senderJid.substringBefore("@") }
+        ConfirmDialog(
+            title = stringResource(if (isHidden) R.string.ui_unhide_status_title else R.string.ui_hide_status_title, name),
+            text = stringResource(if (isHidden) R.string.ui_unhide_status_body else R.string.ui_hide_status_body),
+            confirmLabel = stringResource(if (isHidden) R.string.ui_unhide else R.string.ui_hide),
+            onConfirm = { onSetHidden(group.senderJid, !isHidden); asking = null },
+            onDismiss = { asking = null }
+        )
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding)
@@ -130,8 +155,23 @@ fun UpdatesScreen(
                     val photo = avatars[person] ?: avatars[group.senderJid]
                     // fetched the first time someone's card is shown without a photo
                     LaunchedEffect(person, photo == null) { if (photo == null) onAvatarNeeded(person) }
-                    ContactStatusCard(group, photo) { origin -> onOpenContactGroup(group, origin) }
+                    ContactStatusCard(group, photo, onLongClick = { asking = group }) { origin -> onOpenContactGroup(group, origin) }
                 }
+            }
+        }
+
+        if (hiddenGroups.isNotEmpty()) {
+            item(key = "hidden-header") {
+                HiddenHeader(hiddenGroups.size, hiddenOpen) { hiddenOpen = !hiddenOpen }
+            }
+            if (hiddenOpen) itemsIndexed(hiddenGroups, key = { _, g -> "hidden-${g.senderJid}" }) { index, group ->
+                val person = statusPerson(group.senderJid)
+                HiddenStatusRow(
+                    group, avatars[person] ?: avatars[group.senderJid], index == 0, index == hiddenGroups.lastIndex,
+                    onOpen = { origin -> onOpenContactGroup(group, origin) },
+                    onUnhide = { asking = group },
+                    modifier = Modifier.animateItem()
+                )
             }
         }
 
@@ -189,6 +229,7 @@ private fun StatusCardFrame(
     dimmed: Boolean,
     contentDescription: String,
     onClick: (Offset) -> Unit,
+    onLongClick: (() -> Unit)? = null,
     topStart: @Composable BoxScope.() -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -214,7 +255,12 @@ private fun StatusCardFrame(
             .onGloballyPositioned { center = it.boundsInWindow().center }
             .clip(RoundedCornerShape(corner))
             .background(fill)
-            .clickable(src, LocalIndication.current, role = Role.Button, onClickLabel = contentDescription) { onClick(center) }
+            .combinedClickable(
+                interactionSource = src, indication = LocalIndication.current,
+                role = Role.Button, onClickLabel = contentDescription,
+                onLongClickLabel = onLongClick?.let { stringResource(R.string.ui_hide) },
+                onLongClick = onLongClick
+            ) { onClick(center) }
     ) {
         if (thumb != null) Image(
             thumb, null, Modifier.fillMaxSize().alpha(if (dimmed) 0.7f else 1f), contentScale = ContentScale.Crop
@@ -275,14 +321,84 @@ private fun MyStatusCard(
 }
 
 @Composable
-private fun ContactStatusCard(group: ContactStatusGroup, avatar: String?, onClick: (Offset) -> Unit) {
+private fun ContactStatusCard(
+    group: ContactStatusGroup, avatar: String?, onLongClick: () -> Unit, onClick: (Offset) -> Unit
+) {
     val context = LocalContext.current
     val name = group.senderName.ifBlank { group.senderJid.substringBefore("@") }
     val time = TimeFormatter.relative(context, group.latest.timestamp * 1000L)
     // a card's picture shows the first update not yet seen, else the latest
     val cover = group.statuses.firstOrNull { !it.viewed } ?: group.latest
-    StatusCardFrame(cover, name, group.allViewed, "$name, $time", onClick) {
+    StatusCardFrame(cover, name, group.allViewed, "$name, $time", onClick, onLongClick) {
         StatusAvatar(avatar, name, group.statuses.map { it.viewed }, 44.dp)
+    }
+}
+
+/** A pill that opens and closes the list of hidden people. */
+@Composable
+private fun HiddenHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+    val corner by animateDpAsState(if (open) 16.dp else 28.dp, spatialFast(), label = "hidden-corner")
+    val turn by animateFloatAsState(if (open) 180f else 0f, spatialFast(), label = "hidden-chevron")
+    Surface(
+        onClick = onToggle,
+        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+    ) {
+        Row(
+            Modifier.heightIn(min = 56.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.VisibilityOff, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                stringResource(R.string.ui_hidden_statuses, count),
+                Modifier.weight(1f), style = MaterialTheme.typography.titleMedium
+            )
+            Icon(Icons.Filled.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HiddenStatusRow(
+    group: ContactStatusGroup,
+    avatar: String?,
+    first: Boolean,
+    last: Boolean,
+    onOpen: (Offset) -> Unit,
+    onUnhide: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val name = group.senderName.ifBlank { group.senderJid.substringBefore("@") }
+    var center by remember { mutableStateOf(Offset.Unspecified) }
+    val top = if (first) 20.dp else 4.dp
+    val bottom = if (last) 20.dp else 4.dp
+    Surface(
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        color = cs.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 2.dp)
+            .onGloballyPositioned { center = it.boundsInWindow().center }
+    ) {
+        ListItem(
+            headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(TimeFormatter.relative(context, group.latest.timestamp * 1000L)) },
+            leadingContent = {
+                Box(Modifier.size(52.dp).clip(MaterialShapes.Cookie9Sided.toShape())) {
+                    Avatar(avatar, 52.dp, fallback = AvatarFallback.Initial(name))
+                }
+            },
+            trailingContent = {
+                FilledTonalIconButton(onClick = onUnhide) {
+                    Icon(Icons.Filled.Visibility, stringResource(R.string.ui_unhide))
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable(role = Role.Button) { onOpen(center) }
+        )
     }
 }
 

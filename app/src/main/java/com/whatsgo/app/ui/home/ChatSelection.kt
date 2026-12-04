@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.home
 
+import androidx.compose.material.icons.filled.SelectAll
 import com.whatsgo.app.ui.theme.WallpaperBackground
 import androidx.compose.runtime.saveable.rememberSaveable
 
@@ -73,8 +74,13 @@ internal fun SelectionActionsRow(
     onPin: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Adds a three-dot menu with "Select all" when given. */
+    onSelectAll: (() -> Unit)? = null
 ) {
+    val overflow = onSelectAll?.let {
+        listOf(SelectionAction(Icons.Filled.SelectAll, stringResource(R.string.ui_select_all), it))
+    }.orEmpty()
     val actions = buildList {
         if (showPin) add(
             SelectionAction(
@@ -96,6 +102,7 @@ internal fun SelectionActionsRow(
         count = count,
         onClose = onClose,
         actions = actions,
+        overflow = overflow,
         modifier = modifier.height(TopBarHeight).offset(x = (-12).dp)
     )
 }

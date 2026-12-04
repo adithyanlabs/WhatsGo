@@ -57,7 +57,8 @@ fun SettingsCategoryTopBar(
 @Composable
 internal fun SimpleDestinationTopBar(
     title: String,
-    containerColor: Color = MaterialTheme.colorScheme.background
+    containerColor: Color = MaterialTheme.colorScheme.background,
+    actions: @Composable RowScope.() -> Unit = {}
 ) {
     Surface(color = containerColor, contentColor = MaterialTheme.colorScheme.onBackground, tonalElevation = 0.dp) {
         Row(
@@ -72,8 +73,10 @@ internal fun SimpleDestinationTopBar(
                 text = title,
                 fontSize = TopBarTitleSize,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
             )
+            actions()
         }
     }
 }

@@ -39,6 +39,18 @@ class SettingsRepository(private val context: Context) {
         ds.edit { it[stringPreferencesKey(id)] = value }
     }
 
+    fun observeStringSet(id: String): Flow<Set<String>> =
+        ds.data.map { it[stringSetPreferencesKey(id)].orEmpty() }.distinctUntilChanged()
+
+    /** Adds or removes one entry in a single write, so quick changes do not overwrite each other. */
+    suspend fun setInStringSet(id: String, entry: String, present: Boolean) {
+        ds.edit {
+            val key = stringSetPreferencesKey(id)
+            val now = it[key].orEmpty()
+            it[key] = if (present) now + entry else now - entry
+        }
+    }
+
     suspend fun clearAll() {
         ds.edit { it.clear() }
     }

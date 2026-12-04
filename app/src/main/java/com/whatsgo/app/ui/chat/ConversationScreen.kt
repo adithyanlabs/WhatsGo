@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.chat
 
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.ui.layout.layout
 import com.whatsgo.app.ui.home.ProfilePhotoViewer
@@ -153,6 +154,7 @@ fun ConversationScreen(
     onOpenMedia: (MediaType, String) -> Unit,
     /** Opens another chat, e.g. messaging someone from group info. */
     onOpenChat: ((jid: String, name: String, avatarPath: String?) -> Unit)? = null,
+    onChatScreenSettings: () -> Unit = {},
     viewModel: ConversationViewModel = appViewModel(),
     themeViewModel: ThemeViewModel = appViewModel()
 ) {
@@ -565,6 +567,7 @@ fun ConversationScreen(
                             )
                         } else {
                             ConversationTopBar(
+                                onChatScreenSettings = onChatScreenSettings,
                                 profile = profile,
                                 chatJid = chatJid,
                                 isGroup = isGroup,
@@ -1200,6 +1203,7 @@ fun ConversationTopBar(
     callsEnabled: Boolean = true,
     onWallpaperClick: () -> Unit = {},
     onMediaVisibilityClick: () -> Unit = {},
+    onChatScreenSettings: () -> Unit = {},
     searchOpen: Boolean = false,
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
@@ -1412,6 +1416,19 @@ fun ConversationTopBar(
                                     onClick = {
                                         moreExpanded = false
                                         onMediaVisibilityClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(R.string.ui_chat_screen_settings),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                    onClick = {
+                                        moreExpanded = false
+                                        onChatScreenSettings()
                                     }
                                 )
                                 if (callsEnabled && !isGroup && !chatJid.endsWith("@newsletter")) {

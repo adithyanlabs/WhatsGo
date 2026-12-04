@@ -60,3 +60,14 @@ internal fun SettingsCategoryLayer(categoryId: String?, onBack: () -> Unit) {
         }
     }
 }
+
+/** One Appearance screen on its own, for the shortcuts in the home and chat menus. */
+@Composable
+internal fun AppearanceShortcutLayer(screen: AppearanceScreen, visible: Boolean, onBack: () -> Unit) {
+    PredictiveBackLayer(visible = visible, onBack = onBack) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsCategoryTopBar(title = stringResource(screen.titleRes), onBack = onBack)
+            Box(Modifier.weight(1f).fillMaxSize()) { AppearanceScreenContent(screen) }
+        }
+    }
+}

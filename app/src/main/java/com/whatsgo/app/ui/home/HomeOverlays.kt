@@ -1,5 +1,7 @@
 package com.whatsgo.app.ui.home
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,6 +78,8 @@ internal fun ConversationOverlay(
     var lastChat by remember { mutableStateOf(chat) }
     SideEffect { if (chat != null) lastChat = chat }
     val currentChat by rememberUpdatedState(chat)
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(chat == null) { if (chat == null) showSettings = false }
 
     AnimatedVisibility(
         visible = chat != null,
@@ -102,11 +106,14 @@ internal fun ConversationOverlay(
                             themeViewModel = themeViewModel,
                             onOpenMedia = onOpenMedia,
                             onOpenChat = onOpenChat,
+                            onChatScreenSettings = { showSettings = true },
                             onBack = onBack
                         )
                     }
                 }
             }
+            // composed after the chat, so back closes the settings first
+            AppearanceShortcutLayer(com.whatsgo.app.ui.theme.AppearanceScreen.CHAT, showSettings) { showSettings = false }
         }
     }
 }
