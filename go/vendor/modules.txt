@@ -104,7 +104,7 @@ github.com/pion/sctp
 github.com/pion/transport/v4/deadline
 github.com/pion/transport/v4/netctx
 github.com/pion/transport/v4/replaydetector
-# github.com/polymorfa/hypermeow v0.0.0-20261125063645-23c739686dfb
+# github.com/polymorfa/hypermeow v0.0.0-20261204122221-e62c0afb93b1
 ## explicit; go 1.26.0
 github.com/polymorfa/hypermeow
 github.com/polymorfa/hypermeow/appstate
@@ -166,7 +166,7 @@ github.com/polymorfa/hypermeow/util/gcmutil
 github.com/polymorfa/hypermeow/util/hkdfutil
 github.com/polymorfa/hypermeow/util/keys
 github.com/polymorfa/hypermeow/util/log
-# github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20260806162910-a2adef2e8a11
+# github.com/polymorfa/libsignal-protocol-go v0.2.3-0.20261204115741-f1acc0eb51ba
 ## explicit; go 1.25.0
 github.com/polymorfa/libsignal-protocol-go/cipher
 github.com/polymorfa/libsignal-protocol-go/ecc
