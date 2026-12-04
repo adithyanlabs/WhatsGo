@@ -1102,6 +1102,9 @@ fun ConversationScreen(
             ReactionsSheet(
                 reactions = remember(msg.messageId) { viewModel.reactionsFor(msg.messageId) },
                 onRemoveMine = { viewModel.removeReaction(live) },
+                stickers = remember(msg.messageId) { viewModel.stickerReactionsFor(msg.messageId) },
+                onRemoveSticker = { viewModel.removeStickerReaction(live, it) },
+                onPlaySticker = viewModel::playReactionSound,
                 onDismiss = { reactionsFor = null }
             )
         }

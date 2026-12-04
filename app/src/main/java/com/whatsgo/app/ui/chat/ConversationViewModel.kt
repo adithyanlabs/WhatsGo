@@ -1212,6 +1212,18 @@ class ConversationViewModel(
         }
     }
 
+    fun stickerReactionsFor(messageId: String) = session.observeStickerReactions(messageId)
+
+    fun removeStickerReaction(message: ChatMessage, reactionId: String) {
+        viewModelScope.launch {
+            if (!session.removeStickerReaction(message.messageId, reactionId)) _toasts.tryEmit(str(R.string.ui_couldn_t_react))
+        }
+    }
+
+    fun playReactionSound(stickerId: String) {
+        viewModelScope.launch { stickerDao.getById(stickerId)?.let { playPanelStickerSound(it) } }
+    }
+
     fun removeReaction(message: ChatMessage) {
         viewModelScope.launch {
             if (!session.react(message.messageId, "")) _toasts.tryEmit(str(R.string.ui_couldn_t_react))

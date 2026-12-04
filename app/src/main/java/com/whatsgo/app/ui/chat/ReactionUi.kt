@@ -63,6 +63,8 @@ import com.whatsgo.app.R
 import com.whatsgo.app.core.PhoneFormatter
 import com.whatsgo.app.core.db.OWN_REACTOR
 import com.whatsgo.app.core.db.ReactionDao
+import com.whatsgo.app.core.db.StickerReactionDao
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import com.whatsgo.app.ui.TimeFormatter
 import com.whatsgo.app.ui.components.AppBottomSheet
 import com.whatsgo.app.ui.components.Avatar
@@ -253,14 +255,33 @@ internal fun ReactionPickerSheet(
     }
 }
 
-/** Who reacted to a message. Your own row can be tapped to take your reaction away. */
+/** One line of the reactions sheet: an emoji or a sticker, from one person. */
+private data class ReactionLine(
+    val key: String, val reactorJid: String, val name: String, val avatarPath: String?, val timestamp: Long,
+    val emoji: String? = null, val sticker: StickerReactionDao.Row? = null
+)
+
+/** Who reacted to a message. Your own rows can be tapped to take that reaction away. */
 @Composable
-internal fun ReactionsSheet(reactions: Flow<List<ReactionDao.Row>>, onRemoveMine: () -> Unit, onDismiss: () -> Unit) {
+internal fun ReactionsSheet(
+    reactions: Flow<List<ReactionDao.Row>>,
+    onRemoveMine: () -> Unit,
+    onDismiss: () -> Unit,
+    stickers: Flow<List<StickerReactionDao.Row>>,
+    onRemoveSticker: (String) -> Unit,
+    onPlaySticker: (String) -> Unit
+) {
     val context = LocalContext.current
     val rows by reactions.collectAsStateWithLifecycle(initialValue = null)
+    val stickerRows by stickers.collectAsStateWithLifecycle(initialValue = null)
     val you = stringResource(R.string.ui_you)
     AppBottomSheet(onDismiss = onDismiss) {
-        val list = rows
+        val emojiRows = rows
+        val pictureRows = stickerRows
+        val list = if (emojiRows == null || pictureRows == null) null else (
+            emojiRows.map { ReactionLine("e" + it.reactorJid, it.reactorJid, it.name, it.avatarPath, it.timestamp, emoji = it.emoji) } +
+                pictureRows.map { ReactionLine("s" + it.reactionId, it.reactorJid, it.name, it.avatarPath, it.timestamp, sticker = it) }
+            ).sortedByDescending { it.timestamp }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             Text(
                 if (list == null) stringResource(R.string.ui_reactions)
@@ -272,7 +293,7 @@ internal fun ReactionsSheet(reactions: Flow<List<ReactionDao.Row>>, onRemoveMine
                 list == null -> CircularProgressIndicator(Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
                 list.isEmpty() -> Text(stringResource(R.string.ui_no_reactions), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    itemsIndexed(list, key = { _, r -> r.reactorJid }) { i, row ->
+                    itemsIndexed(list, key = { _, r -> r.key }) { i, row ->
                         val mine = row.reactorJid == OWN_REACTOR
                         val name = when {
                             mine -> you
@@ -294,9 +315,22 @@ internal fun ReactionsSheet(reactions: Flow<List<ReactionDao.Row>>, onRemoveMine
                                     )
                                 },
                                 leadingContent = { Avatar(if (mine) null else row.avatarPath, 40.dp, fallback = AvatarFallback.Initial(name)) },
-                                trailingContent = { Text(row.emoji, fontSize = 24.sp) },
+                                trailingContent = {
+                                    val sticker = row.sticker
+                                    if (sticker == null) Text(row.emoji.orEmpty(), fontSize = 24.sp)
+                                    else Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (sticker.hasSound) IconButton(onClick = { onPlaySticker(sticker.stickerId) }) {
+                                            Icon(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.ui_play_sticker_sound))
+                                        }
+                                        StickerImage(sticker.stickerPath, Modifier.size(48.dp))
+                                    }
+                                },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = if (mine) Modifier.clickable(role = Role.Button) { onRemoveMine(); onDismiss() } else Modifier
+                                modifier = if (!mine) Modifier else Modifier.clickable(role = Role.Button) {
+                                    val sticker = row.sticker
+                                    if (sticker == null) onRemoveMine() else onRemoveSticker(sticker.reactionId)
+                                    onDismiss()
+                                }
                             )
                         }
                     }

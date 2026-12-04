@@ -1281,4 +1281,5 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="connection_outdated">WhatsApp no longer accepts this version of WhatsGo. Update the app.</string>
     <string name="connection_replaced">Another session took over this link. Close it, then reopen WhatsGo.</string>
     <string name="connection_refused">WhatsApp refused the connection. Reopen WhatsGo to try again.</string>
+    <string name="ui_play_sticker_sound">Play sticker sound</string>
 </resources>

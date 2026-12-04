@@ -2332,6 +2332,22 @@ class ChatSession(
         }
     }
 
+    // ---- sticker reactions ----
+    fun observeStickerReactions(messageId: String) = db.stickerReactionDao().observe(messageId)
+
+    /** Takes one of this account's sticker reactions back. False when WhatsApp couldn't be told. */
+    suspend fun removeStickerReaction(messageId: String, reactionId: String): Boolean = withContext(Dispatchers.IO) {
+        val message = db.messageDao().getById(messageId) ?: return@withContext false
+        try {
+            client.deleteForEveryone(message.chatJid, "", reactionId)
+            db.stickerReactionDao().remove(reactionId)
+            true
+        } catch (e: Exception) {
+            Log.w("ChatSession", "removing a sticker reaction failed", e)
+            false
+        }
+    }
+
     // ---- status reactions ----
     /** The emoji you reacted to a status with, or empty. */
     fun observeStatusReaction(statusId: String): Flow<String> = db.reactionDao().observe(statusId)
