@@ -53,6 +53,13 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
           GOTOOLCHAIN=local gomobile init
 
+      - name: Check Go formatting, vet, and tests
+        working-directory: go
+        run: |
+          test -z "$(gofmt -l *.go)"
+          go vet ./...
+          go test -race ./...
+
       - name: Build Go package and Android library
         working-directory: go
         run: |
@@ -97,7 +104,7 @@ jobs:
           ./gradlew --no-daemon --no-configuration-cache \
             -PnightlyBuildNumber="$GITHUB_RUN_NUMBER" \
             -PappVersionCode="$((GITHUB_RUN_NUMBER + 100))" \
-            assembleRelease
+            testDebugUnitTest lintDebug assembleRelease
           apk="app/build/outputs/apk/release/app-release.apk"
           cp "$apk" "$RUNNER_TEMP/WhatsGo-nightly.apk"
           sha256sum "$RUNNER_TEMP/WhatsGo-nightly.apk" | awk '{print $1 "  WhatsGo-nightly.apk"}' > "$RUNNER_TEMP/SHA256SUMS"

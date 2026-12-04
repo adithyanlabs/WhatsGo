@@ -178,6 +178,10 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
     @Query("UPDATE messages SET stickerAudioPath = :path WHERE messageId = :messageId")
     suspend fun setStickerAudioPath(messageId: String, path: String)
 
+    /** Takes a failed message for sending again; 0 when someone else already has. */
+    @Query("UPDATE messages SET status = 'sending' WHERE messageId = :messageId AND status = 'failed'")
+    suspend fun claimRetry(messageId: String): Int
+
     @Query("UPDATE messages SET status = :status WHERE messageId = :messageId")
     suspend fun setStatus(messageId: String, status: String)
 

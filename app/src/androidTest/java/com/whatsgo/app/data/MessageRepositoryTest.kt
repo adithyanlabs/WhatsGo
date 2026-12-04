@@ -52,6 +52,24 @@ class MessageRepositoryTest {
         assertEquals(123L, sent?.timestamp)
     }
 
+    @Test fun retryWhileSendingDoesNotSendAgain() = runBlocking {
+        var attempts = 0
+        val sender = object : MessageSender {
+            override suspend fun ownJid() = "me@s.whatsapp.net"
+            override suspend fun send(message: MessageEntity, localId: String): SendReceipt {
+                attempts++
+                return SendReceipt("remote-id", 123L)
+            }
+            override fun cancel(localId: String) = Unit
+        }
+        val repository = MessageRepository(db, sender)
+        val localId = repository.newLocalId()
+        db.messageDao().insert(MessageEntity(localId, "chat", "me@s.whatsapp.net", "hello", 100L, true, status = "sending"))
+
+        assertTrue(repository.retry(localId).isSuccess)
+        assertEquals(0, attempts)
+    }
+
     @Test fun existingEchoWinsReconciliation() = runBlocking {
         val sender = object : MessageSender {
             override suspend fun ownJid() = "me@s.whatsapp.net"

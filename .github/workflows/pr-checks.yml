@@ -36,7 +36,7 @@ jobs:
         run: |
           test -z "$(gofmt -l *.go)"
           go vet ./...
-          go test ./...
+          go test -race ./...
 
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -91,3 +91,65 @@ jobs:
           ANDROID_KEY_ALIAS=pr-check \
           ANDROID_KEY_PASSWORD=pr-check-only \
             ./gradlew --no-daemon --no-configuration-cache assembleRelease
+
+  instrumented:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'ndk;30.0.16248370'
+
+      - name: Install gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261011034528-197770444867
+          go_bin="$(go env GOPATH)/bin"
+          echo "$go_bin" >> "$GITHUB_PATH"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          export PATH="$go_bin:$PATH"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          GOTOOLCHAIN=local gomobile init
+
+      - name: Build Android engine
+        working-directory: go
+        run: |
+          GOTOOLCHAIN=local GOFLAGS=-mod=mod gomobile bind \
+            -target=android/amd64 \
+            -androidapi 24 \
+            -ldflags="-s -w" \
+            -o ../app/libs/engine.aar \
+            .
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@7ca78c16c887dc6c5f36fd6d0cb0f5c23d940e69 # v6
+
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run instrumented tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: ./gradlew --no-daemon --no-configuration-cache -PtestAbi=x86_64 connectedDebugAndroidTest

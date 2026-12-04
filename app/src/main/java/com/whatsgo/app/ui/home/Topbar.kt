@@ -39,6 +39,10 @@ fun ChatTopBar(
     onToggleTheme: () -> Unit,
     archivedHasUnread: Boolean = false,
     onArchiveClick: () -> Unit = {},
+    onHomeSettings: () -> Unit = {},
+    showArchive: Boolean = true,
+    /** Adds "New chat" to the menu when given. */
+    onNewChat: (() -> Unit)? = null,
     // selection mode: count > 0 swaps title row for action row. Search + tabs untouched.
     selectionCount: Int = 0,
     selectionAllPinned: Boolean = false,
@@ -46,6 +50,7 @@ fun ChatTopBar(
     onSelectionPin: () -> Unit = {},
     onSelectionArchive: () -> Unit = {},
     onSelectionDelete: () -> Unit = {},
+    onSelectAll: () -> Unit = {},
     // transparent when a home wallpaper is drawn behind the bar
     containerColor: Color = MaterialTheme.colorScheme.background
 ) {
@@ -80,7 +85,8 @@ fun ChatTopBar(
                         onClose = onSelectionClose,
                         onPin = onSelectionPin,
                         onArchive = onSelectionArchive,
-                        onDelete = onSelectionDelete
+                        onDelete = onSelectionDelete,
+                        onSelectAll = onSelectAll
                     )
                 } else {
                     Row(
@@ -94,10 +100,12 @@ fun ChatTopBar(
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
 
-                        IconButton(onClick = onArchiveClick) {
+                        if (showArchive) IconButton(onClick = onArchiveClick) {
                             BadgedBox(badge = { if (archivedHasUnread) Badge() }) {
                                 Icon(Icons.Filled.Archive, contentDescription = stringResource(com.whatsgo.app.R.string.ui_archived_chats))
                             }
@@ -129,6 +137,22 @@ fun ChatTopBar(
                                     onClick = {
                                         onToggleTheme()
                                         onMenuExpandedChange(false)
+                                    }
+                                )
+                                if (onNewChat != null) DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.ui_new_chat)) },
+                                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                    onClick = {
+                                        onMenuExpandedChange(false)
+                                        onNewChat()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.ui_home_screen_settings)) },
+                                    leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                    onClick = {
+                                        onMenuExpandedChange(false)
+                                        onHomeSettings()
                                     }
                                 )
                             }

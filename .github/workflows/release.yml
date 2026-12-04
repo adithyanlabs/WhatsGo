@@ -53,6 +53,10 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
           GOTOOLCHAIN=local gomobile init
 
+      - name: Run Go tests
+        working-directory: go
+        run: go test -race ./...
+
       - name: Build Go package and Android library
         working-directory: go
         run: |

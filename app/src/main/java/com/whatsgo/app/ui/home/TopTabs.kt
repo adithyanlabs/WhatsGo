@@ -9,8 +9,13 @@ import com.whatsgo.app.ui.theme.effectsDefault
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -54,22 +59,31 @@ fun ChatTopTabs(
     containerColor: Color = MaterialTheme.colorScheme.background
 ) {
     val haptic = LocalHapticFeedback.current
+    val direction = LocalLayoutDirection.current
 
     BoxWithConstraints(Modifier.fillMaxWidth().background(containerColor).padding(vertical = 8.dp)) {
         val viewport = with(LocalDensity.current) { (maxWidth - EDGE * 2).roundToPx() }
+        val scroll = rememberScrollState()
         // the tabs fill the row at any screen width, and scroll only when their words do not fit
         FilledRow(
             viewport = viewport,
             spacing = 8.dp,
-            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = EDGE).selectableGroup()
+            modifier = Modifier.horizontalScroll(scroll).padding(horizontal = EDGE).selectableGroup()
         ) {
             TopTab.entries.forEach { tab ->
                 key(tab) {
                     val isSelected = tab == selected
                     val src = remember { MutableInteractionSource() }
                     val pressed by src.collectIsPressedAsState()
-                    val inView = remember { BringIntoViewRequester() }
-                    LaunchedEffect(isSelected, viewport) { if (isSelected) inView.bringIntoView() }
+                    // Scrolls this row only. bringIntoView would also scroll the home pager around it,
+                    // dragging the screen back to Chats as soon as this page was built beside Updates.
+                    var span by remember { mutableStateOf<IntRange?>(null) }
+                    LaunchedEffect(isSelected, viewport, span) {
+                        val at = span ?: return@LaunchedEffect
+                        if (!isSelected) return@LaunchedEffect
+                        if (at.first < scroll.value) scroll.animateScrollTo(at.first)
+                        else if (at.last > scroll.value + viewport) scroll.animateScrollTo(at.last - viewport)
+                    }
 
                     val transition = updateTransition(targetState = isSelected, label = "tab")
 
@@ -104,7 +118,13 @@ fun ChatTopTabs(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .bringIntoViewRequester(inView)
+                            .onPlaced { placed ->
+                                // measured from the side the row starts on, as the scroll position is
+                                val x = placed.positionInParent().x.roundToInt()
+                                val row = placed.parentLayoutCoordinates?.size?.width ?: return@onPlaced
+                                val start = if (direction == LayoutDirection.Rtl) row - x - placed.size.width else x
+                                span = start..start + placed.size.width
+                            }
                             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                             .clip(RoundedCornerShape(corner.coerceAtLeast(0.dp)))
                             .drawBehind { drawRect(backgroundColor) }

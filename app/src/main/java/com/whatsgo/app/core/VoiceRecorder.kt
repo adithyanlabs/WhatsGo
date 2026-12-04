@@ -27,11 +27,13 @@ class VoiceRecorder(private val context: Context) {
     private var job: Job? = null
     @Volatile private var running = false
     @Volatile private var result: Result? = null
+    @Volatile private var discard = false
 
     @SuppressLint("MissingPermission")
     fun start(scope: CoroutineScope): Boolean {
         if (Build.VERSION.SDK_INT < 29) return false
-        if (running) return false
+        // the last recording may still be writing its file
+        if (running || job?.isActive == true) return false
 
         val minBuf = AudioRecord.getMinBufferSize(
             rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -59,6 +61,7 @@ class VoiceRecorder(private val context: Context) {
 
         val file = File(context.cacheDir, "share/voice_${System.currentTimeMillis()}.ogg").apply { parentFile?.mkdirs() }
         result = null
+        discard = false
         running = true
 
         job = scope.launch(Dispatchers.IO) {
@@ -114,7 +117,7 @@ class VoiceRecorder(private val context: Context) {
                     }
                 }
                 ogg.close()
-                if (packets > 0) {
+                if (packets > 0 && !discard) {
                     val secs = ((ptsUs + 500_000) / 1_000_000).toInt().coerceAtLeast(1)
                     result = Result(file.absolutePath, secs, buildWaveform(peaks))
                 } else file.delete()
@@ -132,14 +135,23 @@ class VoiceRecorder(private val context: Context) {
         return true
     }
 
-    fun stop(): Result? {
+    /** Ends the recording and returns it, without holding up the calling thread. */
+    suspend fun stop(): Result? {
         running = false
         val j = job ?: return null
-        runBlocking { j.join() }
-        job = null
+        j.join()
         val r = result
         result = null
         return r
+    }
+
+    /** Ends the recording and throws it away. */
+    fun cancel() {
+        discard = true
+        running = false
+        // already written: nothing else will delete it
+        result?.let { File(it.path).delete() }
+        result = null
     }
 
     private fun buildWaveform(src: List<Int>): ByteArray {

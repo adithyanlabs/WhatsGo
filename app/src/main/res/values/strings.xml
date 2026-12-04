@@ -132,6 +132,9 @@
     <string name="ui_reset">Reset</string>
     <string name="ui_color_palette">Color palette</string>
     <string name="ui_home_screen">Home screen</string>
+    <string name="ui_app_title" translatable="false">WhatsGo</string>
+    <string name="ui_home_title_account_name">Show your name at the top</string>
+    <string name="ui_home_title_account_name_summary">Use your WhatsApp name instead of WhatsGo</string>
     <string name="ui_couldn_t_open_link">Couldn\'t open link</string>
     <string name="ui_open_link_x">Open link %1$s</string>
     <string name="ui_link_previews">Link previews</string>
@@ -362,6 +365,24 @@
     <string name="ui_forward_message_to">Forward message to…</string>
     <string name="ui_forward_x_messages_to">Forward %1$s messages to…</string>
     <string name="ui_send_max_x_chats">Send (max %1$s chats)</string>
+    <string name="ui_select_all">Select all</string>
+    <string name="ui_hide_new_chat">Hide new chat button</string>
+    <string name="ui_hide_new_chat_summary">New chat moves to the top menu</string>
+    <string name="ui_archived_in_list">Archived above chats</string>
+    <string name="ui_archived_in_list_summary">Show a row in the list instead of the top icon</string>
+    <string name="ui_avatar_shape">Photo shape</string>
+    <string name="ui_shape_circle">Circle</string>
+    <string name="ui_shape_squircle">Rounded</string>
+    <string name="ui_shape_cookie">Cookie</string>
+    <string name="ui_shape_clover">Clover</string>
+    <string name="ui_home_screen_settings">Home screen settings</string>
+    <string name="ui_chat_screen_settings">Chat screen settings</string>
+    <string name="ui_unhide">Show again</string>
+    <string name="ui_hide_status_title">Hide updates from %1$s?</string>
+    <string name="ui_hide_status_body">Their status moves to the Hidden section on this phone. They are not told.</string>
+    <string name="ui_unhide_status_title">Show updates from %1$s again?</string>
+    <string name="ui_unhide_status_body">Their status returns to the main row.</string>
+    <string name="ui_hidden_statuses">Hidden (%1$d)</string>
     <string name="ui_select_chats">Select chats</string>
     <string name="ui_send_to_x">Send to %1$s</string>
     <string name="ui_yes">Yes</string>
@@ -1250,4 +1271,14 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="calls_off_action">Enable calls</string>
     <string name="calls_turn_off">Turn off calls</string>
     <string name="calls_experimental">Experimental</string>
+    <string name="storage_blocked">Can’t save new messages. Check that your phone has free space.</string>
+    <string name="share_crash_log">Share crash log</string>
+    <string name="share_crash_log_body">Errors saved on this phone. Check it before sending.</string>
+    <string name="startup_failed_title">WhatsGo couldn’t start</string>
+    <string name="startup_failed_body">Its data could not be opened. Check that your phone has free space, then try again.</string>
+    <string name="startup_retry">Try again</string>
+    <string name="connection_banned">WhatsApp has temporarily banned this account. Messages won’t send or arrive.</string>
+    <string name="connection_outdated">WhatsApp no longer accepts this version of WhatsGo. Update the app.</string>
+    <string name="connection_replaced">Another session took over this link. Close it, then reopen WhatsGo.</string>
+    <string name="connection_refused">WhatsApp refused the connection. Reopen WhatsGo to try again.</string>
 </resources>

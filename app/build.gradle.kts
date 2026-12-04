@@ -60,8 +60,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // The Go engine is built for arm64 only, so drop other ABIs that libraries bundle.
+        // CI passes -PtestAbi=x86_64 to run instrumented tests on an emulator.
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += providers.gradleProperty("testAbi").getOrElse("arm64-v8a")
         }
     }
     buildFeatures {

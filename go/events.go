@@ -19,6 +19,7 @@ func (c *Client) processEvent(evt interface{}) {
 	case *events.Connected:
 		c.cb.OnConnected()
 		c.syncOwnNameIfMissing()
+		c.processHistory()
 
 	case *events.PushName:
 		// your own messages from your phone carry your name: use it until the setting syncs
@@ -39,10 +40,6 @@ func (c *Client) processEvent(evt interface{}) {
 
 	case *events.NewsletterLiveUpdate:
 		c.handleChannelLive(e)
-
-	case *events.HistorySync:
-		c.background.Add(1)
-		go func() { defer c.background.Done(); c.handleHistorySync(e) }()
 
 	case *events.OfflineSyncPreview:
 		c.cb.OnOfflineSyncPreview(int64(e.Total), int64(e.Messages), int64(e.Notifications), int64(e.Receipts))

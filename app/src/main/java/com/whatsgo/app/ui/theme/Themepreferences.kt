@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.map
 
 enum class DarkModeOption { SYSTEM, LIGHT, DARK }
 
+/** The outline of profile photos in the chat list. */
+enum class AvatarStyle { CIRCLE, SQUIRCLE, COOKIE, CLOVER }
+
 data class ThemeSettings(
     val dynamicColorEnabled: Boolean = false,
     val darkModeOption: DarkModeOption = DarkModeOption.SYSTEM,
@@ -32,6 +35,12 @@ data class ThemeSettings(
     val homeWallpaperDim: Float = 0.6f,
     /** Draws the home wallpaper behind every home tab, not just the chat list. */
     val homeWallpaperAllTabs: Boolean = true,
+    /** Titles the chat list with your WhatsApp name instead of the app's. */
+    val homeTitleAccountName: Boolean = false,
+    val homeHideNewChat: Boolean = false,
+    val avatarStyle: AvatarStyle = AvatarStyle.CIRCLE,
+    /** Archived chats open from a row above the list instead of the title bar's icon. */
+    val homeArchivedInList: Boolean = false,
     /** Chats with their own wallpaper, by chat JID. Others use [wallpaperUri]. */
     val chatWallpapers: Map<String, ChatWallpaper> = emptyMap(),
     /** The doodle pattern for chats, over a colour or gradient. Chats with their own wallpaper keep it. */
@@ -52,6 +61,10 @@ private val KEY_WALLPAPER_DIM = floatPreferencesKey("chat_wallpaper_dim")
 private val KEY_HOME_WALLPAPER = stringPreferencesKey("home_wallpaper")
 private val KEY_HOME_WALLPAPER_DIM = floatPreferencesKey("home_wallpaper_dim")
 private val KEY_HOME_WALLPAPER_ALL_TABS = booleanPreferencesKey("home_wallpaper_all_tabs")
+private val KEY_HOME_HIDE_NEW_CHAT = booleanPreferencesKey("home_hide_new_chat")
+private val KEY_AVATAR_STYLE = stringPreferencesKey("avatar_style")
+private val KEY_HOME_ARCHIVED_IN_LIST = booleanPreferencesKey("home_archived_in_list")
+private val KEY_HOME_TITLE_ACCOUNT_NAME = booleanPreferencesKey("home_title_account_name")
 private val KEY_PATTERN_ENABLED = booleanPreferencesKey("chat_pattern_enabled")
 private val KEY_PATTERN_BACKGROUND = stringPreferencesKey("chat_pattern_background")
 private val KEY_PATTERN_TINT = stringPreferencesKey("chat_pattern_tint")
@@ -91,6 +104,10 @@ class ThemePreferences(private val context: Context) {
             homeWallpaperUri = prefs[KEY_HOME_WALLPAPER]?.takeIf { it.isNotBlank() },
             homeWallpaperDim = prefs[KEY_HOME_WALLPAPER_DIM] ?: 0.6f,
             homeWallpaperAllTabs = prefs[KEY_HOME_WALLPAPER_ALL_TABS] ?: true,
+            homeTitleAccountName = prefs[KEY_HOME_TITLE_ACCOUNT_NAME] ?: false,
+            homeHideNewChat = prefs[KEY_HOME_HIDE_NEW_CHAT] ?: false,
+            avatarStyle = AvatarStyle.entries.firstOrNull { it.name == prefs[KEY_AVATAR_STYLE] } ?: AvatarStyle.CIRCLE,
+            homeArchivedInList = prefs[KEY_HOME_ARCHIVED_IN_LIST] ?: false,
             chatWallpapers = prefs.chatWallpapers(),
             chatPattern = ChatPattern(
                 enabled = prefs[KEY_PATTERN_ENABLED] ?: true,
@@ -155,6 +172,22 @@ class ThemePreferences(private val context: Context) {
 
     suspend fun setHomeWallpaperDim(value: Float) {
         ds.edit { it[KEY_HOME_WALLPAPER_DIM] = value.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setHomeHideNewChat(enabled: Boolean) {
+        ds.edit { it[KEY_HOME_HIDE_NEW_CHAT] = enabled }
+    }
+
+    suspend fun setAvatarStyle(style: AvatarStyle) {
+        ds.edit { it[KEY_AVATAR_STYLE] = style.name }
+    }
+
+    suspend fun setHomeArchivedInList(enabled: Boolean) {
+        ds.edit { it[KEY_HOME_ARCHIVED_IN_LIST] = enabled }
+    }
+
+    suspend fun setHomeTitleAccountName(enabled: Boolean) {
+        ds.edit { it[KEY_HOME_TITLE_ACCOUNT_NAME] = enabled }
     }
 
     suspend fun setHomeWallpaperAllTabs(enabled: Boolean) {

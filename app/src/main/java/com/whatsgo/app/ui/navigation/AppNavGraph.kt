@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.navigation
 
+import com.whatsgo.app.ui.updates.statusPerson
 import com.whatsgo.app.di.appContainer
 import androidx.compose.ui.platform.LocalContext
 import com.whatsgo.app.di.appViewModel
@@ -176,8 +177,13 @@ private fun StatusOverlay(senderJid: String, fromMe: Boolean, onClose: () -> Uni
             var swipeDirection by remember { mutableStateOf(1) }
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             var selected by rememberSaveable { mutableStateOf(if (fromMe) "" else senderJid) }
-            if (order == null && snapshot.loaded) {
-                val groups = snapshot.statuses.filter { !it.fromMe }.groupBy { it.senderJid }
+            val hidden by vm.hiddenSenders.collectAsStateWithLifecycle()
+            val hiddenNow = hidden
+            if (order == null && snapshot.loaded && hiddenNow != null) {
+                val openedHidden = !fromMe && statusPerson(senderJid) in hiddenNow
+                val groups = snapshot.statuses
+                    .filter { !it.fromMe && (statusPerson(it.senderJid) in hiddenNow) == openedHidden }
+                    .groupBy { it.senderJid }
                     .entries.sortedByDescending { entry -> entry.value.maxOf { it.timestamp } }
                 val contacts = groups.filter { entry -> entry.value.any { !it.viewed } } +
                     groups.filter { entry -> entry.value.all { it.viewed } }
@@ -190,7 +196,7 @@ private fun StatusOverlay(senderJid: String, fromMe: Boolean, onClose: () -> Uni
                 if (selected.isEmpty()) it.fromMe else !it.fromMe && it.senderJid == selected
             }.sortedBy { it.timestamp }
             LaunchedEffect(snapshot.loaded, statuses, available) {
-                if (snapshot.loaded && statuses.isEmpty()) {
+                if (snapshot.loaded && order != null && statuses.isEmpty()) {
                     if (available.isEmpty()) onClose() else selected = available.first()
                 }
             }

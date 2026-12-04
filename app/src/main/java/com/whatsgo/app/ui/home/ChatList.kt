@@ -1,5 +1,9 @@
 package com.whatsgo.app.ui.home
 
+import androidx.compose.material.icons.filled.Archive
+import com.whatsgo.app.ui.theme.shape
+import com.whatsgo.app.ui.theme.LocalAvatarStyle
+import com.whatsgo.app.ui.theme.AvatarStyle
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalContentColor
@@ -84,12 +88,14 @@ fun ChatList(
     selectedIds: Set<String> = emptySet(),
     onChatLongClick: ((ChatItem) -> Unit)? = null,
     onAvatarClick: ((ChatItem) -> Unit)? = null,
-    loading: Boolean = false
+    loading: Boolean = false,
+    /** Above the first chat, and still shown when there are none. */
+    header: (@Composable () -> Unit)? = null
 ) {
     Crossfade(loading, animationSpec = effectsSlow(), label = "chat-list-loading") { waiting ->
         if (waiting) {
             ChatListSkeleton()
-        } else if (chats.isEmpty()) {
+        } else if (chats.isEmpty() && header == null) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -107,6 +113,7 @@ fun ChatList(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomPadding, top = 4.dp)
             ) {
+                if (header != null) item(key = "list-header") { header() }
                 itemsIndexed(chats, key = { _, chat -> chat.id }) { index, chat ->
                     Column(
                         Modifier.animateItem(
@@ -187,7 +194,10 @@ fun ChatRow(
         animationSpec = spatialFast(),
         label = "avatar-pop"
     )
-    val avatarShape: Shape = RoundedCornerShape(avatarCorner.coerceAtLeast(0.dp))
+    // the circle morphs to a rounded square when selected; other chosen shapes keep their outline
+    val style = LocalAvatarStyle.current
+    val avatarShape: Shape =
+        if (style == AvatarStyle.CIRCLE) RoundedCornerShape(avatarCorner.coerceAtLeast(0.dp)) else style.shape()
 
     val haptic = LocalHapticFeedback.current
 
@@ -402,4 +412,26 @@ private fun previewInlineContent(icon: PreviewIcon?, color: Color): Map<String, 
             }
         }
     )
+}
+
+/** The way into archived chats when it lives in the list rather than the title bar. */
+@Composable
+internal fun ArchivedRow(count: Int, unread: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(28.dp),
+        color = cs.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(
+            Modifier.heightIn(min = 52.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(androidx.compose.material.icons.Icons.Filled.Archive, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.ui_archived), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            Text(count.toString(), color = if (unread) cs.primary else cs.onSurfaceVariant, fontSize = 13.sp)
+        }
+    }
 }

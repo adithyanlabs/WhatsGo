@@ -1,5 +1,19 @@
 package com.whatsgo.app
 
+import com.whatsgo.app.core.problemMessage
+import kotlinx.coroutines.withContext
+import com.whatsgo.app.core.crash.shareCrashLog
+import com.whatsgo.app.core.crash.CrashLog
+import com.whatsgo.app.core.ChatSession
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.whatsgo.app.di.appContainer
 import androidx.compose.runtime.setValue
 
@@ -81,7 +95,34 @@ class MainActivity : ComponentActivity() {
     private fun updatePresence(available: Boolean) {
         presenceJob?.cancel()
         presenceJob = lifecycleScope.launch(Dispatchers.IO) {
-            getSession(applicationContext).setAppForeground(available)
+            // a failure to open the engine is reported by openSession
+            runCatching { getSession(applicationContext) }.getOrNull()?.setAppForeground(available)
+        }
+    }
+
+    /** Opens the engine off the main thread, then shows the app, or what went wrong. */
+    private fun openSession(themeViewModel: ThemeViewModel) {
+        val open = appContainer(this).sessionManager.opened()
+        // already open, as after a rotation: show at once so saved state is restored
+        if (open != null) return showApp(themeViewModel, open)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { getSession(applicationContext) } }
+            result.fold(
+                onSuccess = { showApp(themeViewModel, it) },
+                onFailure = { error ->
+                    CrashLog.logUncaught(applicationContext, "startup", error)
+                    setContent {
+                        ChatAppTheme(themeViewModel = themeViewModel) {
+                            Surface(Modifier.fillMaxSize()) {
+                                StartupFailedScreen(
+                                    onRetry = { openSession(themeViewModel) },
+                                    onShareLog = { shareCrashLog(this@MainActivity) }
+                                )
+                            }
+                        }
+                    }
+                }
+            )
         }
     }
 
@@ -95,7 +136,6 @@ class MainActivity : ComponentActivity() {
             themeReady = true
         }
         enableEdgeToEdge()
-        CallManager.attach(applicationContext)
         lifecycleScope.launch {
             CallManager.state.collect { call ->
                 // a call has the speaker to itself
@@ -114,9 +154,13 @@ class MainActivity : ComponentActivity() {
         handleCallIntent(intent)
         handleInstallIntent(intent)
         lifecycleScope.launch(Dispatchers.Default) { PhoneFormatter.warmUp(applicationContext) }
+        openSession(themeViewModel)
+    }
+
+    private fun showApp(themeViewModel: ThemeViewModel, session: ChatSession) {
+        CallManager.attach(applicationContext, session)
         setContent {
             val context = LocalContext.current
-            val session = remember { getSession(context) }
             val updateViewModel: UpdateViewModel = appViewModel()
             var loggedIn by remember { mutableStateOf(session.isLoggedIn()) }
             val scope = rememberCoroutineScope()
@@ -226,6 +270,11 @@ class MainActivity : ComponentActivity() {
                                 UpdateDialogs(updateViewModel)
                             }
                         }
+                        val storageBlocked by session.storageBlocked.collectAsStateWithLifecycle()
+                        val link by session.connectionState.collectAsStateWithLifecycle()
+                        val problem = if (loggedIn) link.problemMessage() else null
+                        if (storageBlocked) WarningBanner(R.string.storage_blocked)
+                        else if (problem != null) WarningBanner(problem)
                     }
                 }
             }
@@ -248,6 +297,15 @@ class MainActivity : ComponentActivity() {
         i.action = null   // don't re-trigger on rotation
         val file = runCatching { File(path).canonicalFile }.getOrNull() ?: return
         if (file.parentFile == File(cacheDir, "updates").canonicalFile) Updater.install(this, file)
+    }
+}
+
+@Composable
+private fun WarningBanner(message: Int) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(message), Modifier.padding(16.dp))
+        }
     }
 }
 

@@ -63,6 +63,22 @@ class ThemeViewModel(private val prefs: ThemePreferences) : ViewModel() {
         viewModelScope.launch { prefs.setHomeWallpaperDim(value) }
     }
 
+    fun setHomeHideNewChat(enabled: Boolean) {
+        viewModelScope.launch { prefs.setHomeHideNewChat(enabled) }
+    }
+
+    fun setAvatarStyle(style: AvatarStyle) {
+        viewModelScope.launch { prefs.setAvatarStyle(style) }
+    }
+
+    fun setHomeArchivedInList(enabled: Boolean) {
+        viewModelScope.launch { prefs.setHomeArchivedInList(enabled) }
+    }
+
+    fun setHomeTitleAccountName(enabled: Boolean) {
+        viewModelScope.launch { prefs.setHomeTitleAccountName(enabled) }
+    }
+
     fun setHomeWallpaperAllTabs(enabled: Boolean) {
         viewModelScope.launch { prefs.setHomeWallpaperAllTabs(enabled) }
     }
