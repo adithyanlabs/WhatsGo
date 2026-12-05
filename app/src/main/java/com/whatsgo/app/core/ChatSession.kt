@@ -1345,7 +1345,10 @@ class ChatSession(
     }
 
     private fun savePendingViewOnce() {
-        scope.launch { saveInBackground(db.messageDao().unsavedViewOnce(50)) }
+        scope.launch {
+            val keepDeleted = settingsRepo.getBoolean("anti_delete_messages", false)
+            saveInBackground(db.messageDao().unsavedViewOnce(50, keepDeleted))
+        }
     }
 
     /** Saves each attachment while unlimited viewing is on. A failure is retried on the next connection. */
@@ -1408,7 +1411,9 @@ class ChatSession(
             val entry = dao.getById(messageId) ?: return@withLock null
             entry.savedViewOnceFile()?.let { return@withLock it }
             val kind = ViewOnceKind.fromWireType(entry.mediaType) ?: return@withLock null
-            if (entry.isDeleted || entry.mediaType != kind.wireType || kind == ViewOnceKind.TEXT ||
+            // one the sender deleted is still saved while deleted messages are kept
+            val keepDeleted = settingsRepo.getBoolean("anti_delete_messages", false)
+            if ((entry.isDeleted && !keepDeleted) || entry.mediaType != kind.wireType || kind == ViewOnceKind.TEXT ||
                 !entry.hasViewOncePayload()
             ) return@withLock null
             viewOnceSavedDir.mkdirs()
@@ -1419,7 +1424,7 @@ class ChatSession(
                 viewOnceFiles.withLock {
                     val target = File(viewOnceSavedDir, base + viewOnceFileSuffix(kind, entry.mediaMimetype))
                     check(partial.renameTo(target)) { "could not keep the download" }
-                    if (dao.keepViewOnce(messageId, kind.wireType, target.path) == 1) target
+                    if (dao.keepViewOnce(messageId, kind.wireType, target.path, keepDeleted) == 1) target
                     else { target.delete(); null }
                 }
             } finally {
