@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -140,7 +141,9 @@ fun SettingsToggleItem(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
     index: Int = 0,
-    count: Int = 1
+    count: Int = 1,
+    /** Drawn under the row, inside the same container. */
+    footer: @Composable () -> Unit = {}
 ) {
     val titleColor = if (enabled) MaterialTheme.colorScheme.onSurface
     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
@@ -170,6 +173,7 @@ fun SettingsToggleItem(
                 } else null
             )
         }
+        footer()
     }
 }
 
@@ -181,7 +185,8 @@ fun ToggleCard(
     index: Int = 0,
     count: Int = 1,
     /** False while a toggle this one depends on is off. */
-    dependencyMet: Boolean = true
+    dependencyMet: Boolean = true,
+    footer: @Composable () -> Unit = {}
 ) {
     val isEnabled = dependencyMet && (def.enabledIf?.invoke() ?: true)
     val subtitleRes = if (!isEnabled && def.disabledSubtitle != 0) def.disabledSubtitle else def.subtitle
@@ -189,8 +194,27 @@ fun ToggleCard(
     SettingsToggleItem(
         icon = def.icon, title = stringResource(def.title), subtitle = subtitle,
         checked = checked && isEnabled, onCheckedChange = onCheckedChange,
-        enabled = isEnabled, index = index, count = count
+        enabled = isEnabled, index = index, count = count, footer = footer
     )
+}
+
+/** A compact warning inside a setting's own container, with the button that fixes it. */
+@Composable
+fun BlockedSettingNotice(text: String, action: String, onAction: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        color = cs.errorContainer, contentColor = cs.onErrorContainer,
+        shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAction, colors = ButtonDefaults.textButtonColors(contentColor = cs.onErrorContainer)) {
+                Text(action, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 /** Single choice as a connected button group; the selected segment becomes a pill. */

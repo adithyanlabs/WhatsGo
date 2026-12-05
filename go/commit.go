@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/binary"
+	"os"
 	"sync"
 	"time"
 
@@ -79,6 +80,11 @@ func (c *Client) handleEventStatus(evt interface{}) bool {
 		return false
 	}
 	if !carriesContent(evt) {
+		if e, ok := evt.(*events.UndecryptableMessage); ok {
+			if err := c.keepFirstSeen(e.Info); err != nil {
+				c.log.Warnf("time of an unreadable message could not be kept: %v", err)
+			}
+		}
 		c.handleEvent(evt)
 		return true
 	}
@@ -90,7 +96,13 @@ func (c *Client) handleEventStatus(evt interface{}) bool {
 		}
 		defer c.processHistory()
 	}
-	return c.waitStored(func() { c.processEvent(evt) }, c.commitTimeout)
+	message, resent := evt.(*events.Message)
+	resent = resent && c.restoreFirstSeen(&message.Info)
+	stored := c.waitStored(func() { c.processEvent(evt) }, c.commitTimeout)
+	if resent && stored {
+		_ = os.Remove(c.firstSeenPath(message.Info))
+	}
+	return stored
 }
 
 // waitStored runs before on the event worker, sends a marker behind whatever it and earlier jobs

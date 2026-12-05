@@ -114,9 +114,9 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
     /** Records the saved copy of a view-once attachment. */
     @Query("""
         UPDATE messages SET mediaLocalPath = :path
-        WHERE messageId = :id AND isDeleted = 0 AND mediaType = :type
+        WHERE messageId = :id AND (isDeleted = 0 OR :keepDeleted) AND mediaType = :type
     """)
-    suspend fun keepViewOnce(id: String, type: String, path: String): Int
+    suspend fun keepViewOnce(id: String, type: String, path: String, keepDeleted: Boolean): Int
 
     /** Files already on this phone holding the content with this hash. View-once copies are never lent. */
     @Query("""
@@ -145,11 +145,11 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
     /** View-once attachments that can still be downloaded and have no saved copy. */
     @Query("""
         SELECT messageId FROM messages
-        WHERE mediaType IN ('image_once', 'video_once', 'voice_once') AND isDeleted = 0
+        WHERE mediaType IN ('image_once', 'video_once', 'voice_once') AND (isDeleted = 0 OR :keepDeleted)
             AND mediaLocalPath IS NULL AND length(mediaKey) > 0
         ORDER BY timestamp DESC LIMIT :limit
     """)
-    suspend fun unsavedViewOnce(limit: Int): List<String>
+    suspend fun unsavedViewOnce(limit: Int, keepDeleted: Boolean): List<String>
 
     @Query("""
         SELECT mediaLocalPath FROM messages
