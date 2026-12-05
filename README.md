@@ -7,7 +7,7 @@
 <h3 align="center">Your chats. More control.</h3>
 
 <p align="center">
-  An open-source, unofficial WhatsApp companion for Android.<br />
+  An open-source WhatsApp companion for Android.<br />
   Privacy controls, extra messaging features and a native Material 3 interface.
 </p>
 
