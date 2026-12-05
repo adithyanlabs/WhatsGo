@@ -69,6 +69,8 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
+import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
+import com.whatsgo.app.core.background.MessageNotifications
 import com.whatsgo.app.core.HistorySyncService
 import com.whatsgo.app.data.SettingsRepository
 import com.whatsgo.app.data.keepingLocalState
@@ -871,6 +873,7 @@ class ChatSession(
                                 flush(batch); flushStatuses(statuses); flushContacts(contacts)
                                 applyHistory(history)
                                 val read = cur
+                                MessageNotifications.cancel(appContext, read.chatJid)
                                 store("chat read") { db.messageDao().markChatReadUpTo(read.chatJid, read.ts) }
                             }
                             is Op.StatusMsg -> {
@@ -911,6 +914,10 @@ class ChatSession(
                                 flush(batch)
                                 val id = cur.id
                                 store("revoke") {
+                                    // a deleted message must not stay readable in its notification
+                                    if (!settingsRepo.getBoolean("anti_delete_messages", false)) {
+                                        db.messageDao().getById(id)?.let { MessageNotifications.cancel(appContext, it.chatJid) }
+                                    }
                                     db.messageDao().markDeleted(id, System.currentTimeMillis() / 1000)
                                     db.receiptDao().deleteFor(listOf(id))
                                     // a sticker reaction is taken back the same way as a message
@@ -1290,7 +1297,9 @@ class ChatSession(
     private suspend fun persistIncoming(messages: List<Incoming>) {
         val historyBefore = linkedAt
         val unlimitedViewOnce = settingsRepo.getBoolean(VIEW_ONCE_UNLIMITED_KEY, true)
+        val arrived = ArrayList<Pair<MessageEntity, String>>()
         db.withTransaction {
+            arrived.clear()
             val existing = db.messageDao()
                 .localState(messages.map { it.entity.messageId })
                 .associateBy { it.messageId }
@@ -1315,6 +1324,7 @@ class ChatSession(
                 if (e.chatJid in ownChannels || (e.chatJid.endsWith("@newsletter") && old?.fromMe == true)) {
                     e = e.copy(fromMe = true, isRead = true)
                 }
+                if (old == null && !e.fromMe && !e.isRead) arrived.add(e to incoming.pushName)
                 when {
                     ViewOnceKind.isUnavailable(e.mediaType) -> db.messageDao().insertIgnore(e)
                     old == null -> db.messageDao().insert(e)
@@ -1342,6 +1352,49 @@ class ChatSession(
         saveInBackground(messages.map { it.entity }.filter {
             it.mediaType?.endsWith("_once") == true && it.mediaType != ViewOnceKind.TEXT.wireType
         }.map { it.messageId })
+        // a failed notification must never make a stored message look unsaved
+        runCatching { notifyArrived(arrived) }
+            .onFailure { Log.w("ChatSession", "message notification failed: ${it.message}") }
+    }
+
+    private suspend fun notifyArrived(arrived: List<Pair<MessageEntity, String>>) {
+        if (arrived.isEmpty() || appForeground.get() || !settingsRepo.getBoolean(BACKGROUND_MESSAGES_KEY)) return
+        val oldest = nowSec() - 24 * 60 * 60
+        for ((message, pushName) in arrived.sortedBy { it.first.timestamp }) {
+            val chat = message.chatJid
+            if (message.timestamp < oldest || chat.endsWith("@newsletter") || chat.endsWith("@broadcast") ||
+                message.mediaType == "system"
+            ) continue
+            val sender = db.contactDao().getName(message.senderJid)?.takeIf { it.isNotBlank() }
+                ?: pushName.ifBlank { message.senderJid.substringBefore('@') }
+            val group = chat.endsWith("@g.us")
+            val title = db.contactDao().getName(chat)?.takeIf { it.isNotBlank() }
+                ?: if (group) appContext.getString(R.string.app_name) else sender
+            val body = notificationBody(message)
+            MessageNotifications.show(appContext, chat, title, if (group) "$sender: $body" else body)
+        }
+    }
+
+    /** What a notification says. View-once content is never shown in it. */
+    private fun notificationBody(message: MessageEntity): String {
+        val type = message.mediaType
+        return appContext.getString(
+            when {
+                ViewOnceKind.fromWireType(type) != null -> R.string.attachment_view_once
+                type == null -> return message.text
+                else -> {
+                    message.mediaCaption?.takeIf { it.isNotBlank() }?.let { return it }
+                    when (type) {
+                        "image" -> R.string.ui_photo
+                        "video" -> R.string.notification_video
+                        "audio", "voice" -> R.string.notification_audio
+                        "sticker" -> R.string.notification_sticker
+                        "document" -> R.string.notification_document
+                        else -> R.string.notification_message
+                    }
+                }
+            }
+        )
     }
 
     private fun savePendingViewOnce() {
@@ -1743,14 +1796,29 @@ class ChatSession(
     @Synchronized
     fun setAppForeground(foreground: Boolean) {
         appForeground.set(foreground)
+        if (foreground) MessageNotifications.cancelAll(appContext)
+        restartReconnect()
+        refreshPresence()
+    }
+
+    private var stayConnected = false
+
+    /** Set while the background service runs: the connection is kept up with the app off screen. */
+    @Synchronized
+    fun setStayConnected(stay: Boolean) {
+        stayConnected = stay
+        restartReconnect()
+    }
+
+    @Synchronized
+    private fun restartReconnect() {
         reconnectJob?.cancel()
-        reconnectJob = if (!foreground) null else scope.launch {
+        reconnectJob = if (!appForeground.get() && !stayConnected) null else scope.launch {
             keepConnected(connectionState, ::isLoggedIn, reconnect = {
                 runCatching { client.reconnect() }
                     .onFailure { Log.w("ChatSession", "reconnect failed: ${it.message}") }
             })
         }
-        refreshPresence()
     }
 
     fun refreshPresence() {

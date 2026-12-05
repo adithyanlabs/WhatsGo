@@ -77,6 +77,11 @@ object SettingsRegistry {
             icon = Icons.Filled.Link, categoryId = "privacy", defaultValue = true
         ),
         SettingDefinition(
+            id = com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY, type = SettingType.TOGGLE,
+            title = R.string.background_setting, subtitle = R.string.background_setting_body,
+            icon = Icons.Filled.Notifications, categoryId = "chat", defaultValue = false
+        ),
+        SettingDefinition(
             id = "anti_delete_messages", type = SettingType.TOGGLE, title = R.string.ui_keep_deleted_messages,
             subtitle = R.string.ui_keep_message_content_visible_and_mark,
             icon = Icons.Filled.DeleteOutline, categoryId = "chat", defaultValue = false

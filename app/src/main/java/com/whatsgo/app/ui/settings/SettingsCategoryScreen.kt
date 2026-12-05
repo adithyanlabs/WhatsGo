@@ -3,6 +3,19 @@ package com.whatsgo.app.ui.settings
 import com.whatsgo.app.ui.components.rememberGalleryAccess
 import com.whatsgo.app.core.CALLS_ENABLED_KEY
 import com.whatsgo.app.core.MEDIA_VISIBILITY_KEY
+import androidx.compose.ui.res.stringResource
+import com.whatsgo.app.R
+import com.whatsgo.app.ui.settings.components.BlockedSettingNotice
+import com.whatsgo.app.core.BROWSER_LOGIN_KEY
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
+import com.whatsgo.app.core.background.ConnectionService
+import com.whatsgo.app.core.VIEW_ONCE_UNLIMITED_KEY
+import com.whatsgo.app.ui.calls.BrowserLoginNoticeDialog
 import com.whatsgo.app.ui.calls.CallsNoticeDialog
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.whatsgo.app.di.appViewModel
@@ -43,8 +56,14 @@ fun SettingsCategoryContent(
     val selects by viewModel.selects.collectAsStateWithLifecycle()
 
     val withGalleryAccess = rememberGalleryAccess()
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* the connection stays up either way; only the notifications are hidden */ }
     var showCallsNotice by rememberSaveable { mutableStateOf(false) }
     if (showCallsNotice) CallsNoticeDialog(onDismiss = { showCallsNotice = false })
+    var showBrowserNotice by rememberSaveable { mutableStateOf(false) }
+    if (showBrowserNotice) BrowserLoginNoticeDialog(onDismiss = { showBrowserNotice = false })
 
     Column(
         Modifier
@@ -85,17 +104,40 @@ fun SettingsCategoryContent(
                         checked = toggles[def.id] ?: def.defaultValue,
                         onCheckedChange = { on ->
                             when {
+                                def.id == BACKGROUND_MESSAGES_KEY -> {
+                                    viewModel.setToggle(def.id, on)
+                                    if (on) {
+                                        if (Build.VERSION.SDK_INT >= 33) {
+                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        ConnectionService.start(context)
+                                    } else ConnectionService.stop(context)
+                                }
                                 on && def.id == MEDIA_VISIBILITY_KEY ->
                                     withGalleryAccess { viewModel.setToggle(def.id, true) }
                                 def.id == CALLS_ENABLED_KEY -> {
                                     viewModel.setCallsEnabled(on)
                                     if (on) showCallsNotice = true
                                 }
-                                else -> viewModel.setToggle(def.id, on)
+                                // calls only connect as a browser, so they go off together
+                                !on && def.id == BROWSER_LOGIN_KEY -> viewModel.setCallsEnabled(false)
+                                else -> {
+                                    viewModel.setToggle(def.id, on)
+                                    if (on && def.id == BROWSER_LOGIN_KEY) showBrowserNotice = true
+                                }
                             }
                         },
                         dependencyMet = def.dependsOn.isEmpty() || (toggles[def.dependsOn] ?: false),
-                        index = i, count = rows
+                        index = i, count = rows,
+                        footer = {
+                            if (def.id == VIEW_ONCE_UNLIMITED_KEY && toggles[BROWSER_LOGIN_KEY] == true) {
+                                BlockedSettingNotice(
+                                    text = stringResource(R.string.ui_view_once_blocked),
+                                    action = stringResource(R.string.ui_view_once_blocked_fix),
+                                    onAction = { viewModel.setCallsEnabled(false) }
+                                )
+                            }
+                        }
                     )
                     SettingType.SINGLE_SELECT -> SingleSelectCard(
                         def = def,

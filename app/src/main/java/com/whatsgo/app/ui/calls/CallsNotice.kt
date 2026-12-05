@@ -33,6 +33,17 @@ fun CallsNoticeDialog(onDismiss: () -> Unit) {
     )
 }
 
+/** Shown when Connect as a browser is turned on by itself. */
+@Composable
+fun BrowserLoginNoticeDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.browser_notice_title)) },
+        text = { Text(stringResource(R.string.browser_notice_body)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.calls_notice_ok)) } }
+    )
+}
+
 /** Whether calls are allowed, kept up to date; off until the user turns them on. */
 @Composable
 fun rememberCallsEnabled(): State<Boolean> {
