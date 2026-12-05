@@ -2,7 +2,6 @@ package com.whatsgo.app.ui.chat
 
 import com.whatsgo.app.core.StickerReactResult
 import kotlinx.coroutines.NonCancellable
-import com.whatsgo.app.core.RECEIPTS_ON_REPLY_KEY
 import com.whatsgo.app.core.PendingReceipts
 import com.whatsgo.app.core.audioSaveName
 import com.whatsgo.app.data.media.PlaybackSource
@@ -748,9 +747,6 @@ class ConversationViewModel(
     private fun startMessageCollect(chatJid: String) {
         collectJob = viewModelScope.launch {
             val cache = HashMap<String, ChatMessage>()
-            // the newest message of mine on screen; a different one later means a reply was sent
-            var newestOwnRow: Int? = null
-            var ownRowKnown = false
             combine(
                 limitFlow,
                 settingsRepo.observeBoolean("anti_delete_messages", false),
@@ -779,15 +775,6 @@ class ConversationViewModel(
                     hasMore = page.count >= page.limit
                     _messages.value = page.items
                     if (page.hasUnread && chatVisible && currentChatJid == chatJid) markIncomingAsRead(chatJid)
-                    val ownRow = page.items.filter { it.isMine }.maxOfOrNull { it.id }
-                    if (ownRowKnown && ownRow != null && ownRow != newestOwnRow) {
-                        // replying tells the people whose messages you read silently
-                        launch {
-                            if (settingsRepo.getBoolean(RECEIPTS_ON_REPLY_KEY, false)) session.sendPendingChatReceipts(chatJid)
-                        }
-                    }
-                    newestOwnRow = ownRow
-                    ownRowKnown = true
                     val ids = page.items.mapTo(HashSet()) { it.messageId }
                     _selected.update { s -> if (s.all { it in ids }) s else s.filterTo(HashSet()) { it in ids } }
                 }
