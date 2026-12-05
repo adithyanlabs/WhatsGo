@@ -28,8 +28,6 @@
   <sub>Android 7.0+ · ARM64 · Early alpha</sub>
 </p>
 
-> **Important:** WhatsGo is an unofficial, independent client. It is not affiliated with WhatsApp or Meta. Using unofficial clients may lead to account restrictions or bans. Alpha builds may contain bugs.
-
 <p align="center">
   <img src="docs/screenshots/chats.jpg" alt="WhatsGo chat list" width="44%" />
   <img src="docs/screenshots/chat.jpg" alt="WhatsGo conversation screen" width="44%" />
@@ -167,3 +165,4 @@ Copyright © 2026 Adithyan
 
 WhatsGo is licensed under the [GNU General Public License v3.0](LICENSE) and is provided without warranty.
 
+> **Important:** WhatsGo is an unofficial, independent client. It is not affiliated with WhatsApp or Meta. Using unofficial clients may lead to account restrictions or bans. Alpha builds may contain bugs.
