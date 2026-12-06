@@ -40,6 +40,9 @@ data class MessageRow(
     val reactions: String?,
     /** Sticker reactions as "reactionId US stickerId US path US fromMe" entries separated by RS. */
     val stickerReactions: String? = null,
+    val pollOptions: String? = null,
+    val pollSelectable: Int = 0,
+    val pollVotes: String? = null,
     val previewUrl: String?,
     val previewTitle: String?,
     val previewDescription: String?,

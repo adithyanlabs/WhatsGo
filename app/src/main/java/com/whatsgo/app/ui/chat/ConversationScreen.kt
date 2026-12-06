@@ -163,11 +163,15 @@ fun ConversationScreen(
     val senders by viewModel.senders.collectAsStateWithLifecycle()
     val editHistory by viewModel.editHistoryEnabled.collectAsStateWithLifecycle()
     var historyFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
+    var pollVotesFor by remember(chatJid) { mutableStateOf<ChatMessage?>(null) }
+    var showPollSheet by rememberSaveable(chatJid) { mutableStateOf(false) }
     val messageActions = remember(viewModel, chatJid, editHistory) {
         MessageActions(
             onMention = viewModel::showMention, onSender = viewModel::showSender,
             onGroupInvite = viewModel::showInvite,
-            onEditHistory = if (editHistory) { message: ChatMessage -> historyFor = message } else null
+            onEditHistory = if (editHistory) { message: ChatMessage -> historyFor = message } else null,
+            onPollVote = viewModel::votePoll,
+            onPollVotes = { message -> pollVotesFor = message }
         )
     }
     CompositionLocalProvider(
@@ -249,16 +253,29 @@ fun ConversationScreen(
 
     val liveSubtitle by viewModel.presenceSubtitle.collectAsStateWithLifecycle()
     val channelStatus = channel?.let { stringResource(R.string.ui_channel_x_followers, formatCount(it.subscribers)) }
-    val groupStatus = groupInfo?.takeUnless { it.removed }?.let { stringResource(R.string.ui_x_members, it.memberCount) }
+    val youLabel = stringResource(R.string.ui_you)
+    val groupStatus = groupInfo?.takeUnless { it.removed }?.let { info ->
+        val listed = if (info.memberCount < GROUP_SUBTITLE_YOU_BELOW) info.members else info.members.filterNot { it.isMe }
+        val names = listed.take(GROUP_SUBTITLE_MEMBERS)
+            .map { if (it.isMe) youLabel else it.name }.filter { it.isNotBlank() }
+        if (names.isEmpty()) stringResource(R.string.ui_x_members, info.memberCount) else names.joinToString(", ")
+    }
     val displayStatus = liveSubtitle ?: channelStatus ?: groupStatus ?: ""
     val activeLabels = listOf(
         stringResource(R.string.ui_online), stringResource(R.string.ui_typing), stringResource(R.string.ui_recording_audio)
     )
     val isOnline = liveSubtitle != null && activeLabels.any { displayStatus.endsWith(it, ignoreCase = true) }
 
-    val shownName = channel?.name
+    val baseName = channel?.name
         ?: groupInfo?.name?.takeIf { it.isNotBlank() }
         ?: contactName
+    val selfName = stringResource(R.string.ui_x_you, baseName)
+    val selfSuffix = stringResource(R.string.ui_x_you, "")
+    val shownName = when {
+        chatJid.endsWith("@g.us") || channel != null || !viewModel.isOwnChat(chatJid) -> baseName
+        baseName.endsWith(selfSuffix) -> baseName
+        else -> selfName
+    }
     SideEffect { viewModel.setChatTitle(shownName, avatarPath) }
     val playingElsewhere = rememberNowPlaying(viewModel.voicePlayer, exceptChat = chatJid)
     val profile = remember(shownName, displayStatus, isOnline, avatarPath, phone) {
@@ -783,6 +800,7 @@ fun ConversationScreen(
         if (showMediaSheet) {
             MediaPickerSheet(
                 onDismiss = { showMediaSheet = false },
+                offerPoll = !isChannel,
                 onOptionSelected = { option ->
                     showMediaSheet = false
                     when (option) {
@@ -796,6 +814,7 @@ fun ConversationScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                         )
                         MediaOption.DOCUMENT -> documentLauncher.launch(arrayOf("*/*"))
+                        MediaOption.POLL -> showPollSheet = true
                         else -> Unit
                     }
                 }
@@ -1123,6 +1142,24 @@ fun ConversationScreen(
             ReactionPickerSheet(
                 onPick = { emoji -> pickingReactionFor = null; viewModel.react(msg, emoji) },
                 onDismiss = { pickingReactionFor = null }
+            )
+        }
+
+        if (showPollSheet) CreatePollSheet(
+            onDismiss = { showPollSheet = false },
+            onSend = { question, options, multiple ->
+                showPollSheet = false
+                viewModel.sendPoll(question, options, multiple)
+            }
+        )
+
+        pollVotesFor?.let { msg ->
+            val live = messages.firstOrNull { it.messageId == msg.messageId } ?: msg
+            PollVotesSheet(
+                question = live.text,
+                poll = live.poll ?: return@let,
+                votes = remember(msg.messageId) { viewModel.pollVotesFor(msg.messageId) },
+                onDismiss = { pollVotesFor = null }
             )
         }
 
@@ -1591,3 +1628,5 @@ private fun Modifier.besideMessage(
     }
 }
 
+private const val GROUP_SUBTITLE_MEMBERS = 12
+private const val GROUP_SUBTITLE_YOU_BELOW = 3

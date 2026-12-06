@@ -523,11 +523,7 @@ internal fun SupportSheet(onDismiss: () -> Unit) {
     val actions = buildList {
         if (AboutInfo.UPI_ID.isNotBlank()) {
             add(SupportAction(Icons.Filled.Payments, R.string.about_upi_pay, stringResource(R.string.about_upi_pay_body)) {
-                val uri = Uri.Builder().scheme("upi").authority("pay")
-                    .appendQueryParameter("pa", AboutInfo.UPI_ID)
-                    .appendQueryParameter("pn", AboutInfo.UPI_PAYEE_NAME)
-                    .appendQueryParameter("cu", "INR")
-                    .build()
+                val uri = Uri.parse("upi://pay?pa=adithyanr@kotakbank&pn=ADITHYAN%20R")
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                 } catch (_: ActivityNotFoundException) {

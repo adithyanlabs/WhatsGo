@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ internal fun ReplyKind.icon(): ImageVector? = when (this) {
     ReplyKind.AUDIO -> Icons.Filled.Headphones
     ReplyKind.DOCUMENT -> Icons.AutoMirrored.Filled.InsertDriveFile
     ReplyKind.STICKER -> Icons.Filled.EmojiEmotions
+    ReplyKind.POLL -> Icons.Filled.Poll
     ReplyKind.OTHER -> Icons.Filled.AttachFile
 }
 
@@ -75,13 +77,14 @@ internal fun ReplyPreview.label(): String = viewOnceKind?.let { stringResource(i
     ReplyKind.AUDIO -> mediaName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ui_audio)
     ReplyKind.DOCUMENT -> mediaName?.takeIf { it.isNotBlank() } ?: text.ifBlank { stringResource(R.string.ui_document) }
     ReplyKind.STICKER -> stringResource(R.string.ui_sticker)
+    ReplyKind.POLL -> text.ifBlank { stringResource(R.string.ui_poll) }
     ReplyKind.OTHER -> text.ifBlank { stringResource(R.string.ui_media) }
 }
 
 /** Builds the quote shown in the reply bar from the message being replied to. */
 internal fun ChatMessage.toReplyPreview(you: String): ReplyPreview {
     val m = media
-    val kind = when (m?.type) {
+    val kind = if (poll != null) ReplyKind.POLL else when (m?.type) {
         null -> ReplyKind.TEXT
         MediaType.IMAGE -> ReplyKind.IMAGE
         MediaType.VIDEO -> ReplyKind.VIDEO

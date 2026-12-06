@@ -6,6 +6,7 @@ import com.whatsgo.app.core.mentionNumbers
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.Flow
+import com.whatsgo.app.core.POLL_MESSAGE_TYPE
 import com.whatsgo.app.core.SYSTEM_MESSAGE_TYPE
 import com.whatsgo.app.R
 import com.whatsgo.app.core.ViewOnceKind
@@ -248,7 +249,7 @@ class ChatListViewModel(
                 withContext(Dispatchers.Default) { PhoneFormatter.format(getApplication(), s.chatJid) }
             saved != null -> saved
             else -> resolveName(s.chatJid)
-        }
+        }.let { if (!isGroup && !s.chatJid.endsWith("@newsletter") && isOwnChat(s.chatJid)) str(R.string.ui_x_you, it) else it }
 
         val viewOnce = ViewOnceKind.fromWireType(s.mediaType)
         val raw = when {
@@ -319,9 +320,19 @@ class ChatListViewModel(
             "audio" -> ReplyKind.AUDIO
             "sticker" -> ReplyKind.STICKER
             "document" -> ReplyKind.DOCUMENT
+            POLL_MESSAGE_TYPE -> ReplyKind.POLL
             else -> return null
         }
         return PreviewIcon(0, kind)
+    }
+
+    private var ownUser = ""
+
+    private fun isOwnChat(jid: String): Boolean {
+        if (ownUser.isBlank()) {
+            ownUser = runCatching { session.ownJID().substringBefore(":").substringBefore("@") }.getOrDefault("")
+        }
+        return ownUser.isNotBlank() && ownUser == jid.substringBefore(":").substringBefore("@")
     }
 
     private suspend fun resolveName(jid: String): String {

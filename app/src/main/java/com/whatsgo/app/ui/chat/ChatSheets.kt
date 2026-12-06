@@ -82,7 +82,7 @@ private class TileCorners(val topStart: Dp, val topEnd: Dp, val bottomEnd: Dp, v
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MediaPickerSheet(onDismiss: () -> Unit, onOptionSelected: (MediaOption) -> Unit) {
+fun MediaPickerSheet(onDismiss: () -> Unit, offerPoll: Boolean = true, onOptionSelected: (MediaOption) -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -94,8 +94,9 @@ fun MediaPickerSheet(onDismiss: () -> Unit, onOptionSelected: (MediaOption) -> U
     }
 
     // Location and contact have no sending flow yet, so they are not offered.
-    val offered = listOf(
-        MediaOption.CAMERA, MediaOption.GALLERY, MediaOption.STICKER, MediaOption.DOCUMENT, MediaOption.AUDIO
+    val offered = listOfNotNull(
+        MediaOption.CAMERA, MediaOption.GALLERY, MediaOption.STICKER, MediaOption.DOCUMENT, MediaOption.AUDIO,
+        MediaOption.POLL.takeIf { offerPoll }
     )
     val rows: List<List<MediaOption>> = offered.chunked(if (LocalDensity.current.fontScale > 1.3f) 1 else 2)
 

@@ -1,5 +1,6 @@
 package com.whatsgo.app.engine
 
+import com.whatsgo.app.core.POLL_MESSAGE_TYPE
 import com.whatsgo.app.core.StickerFiles
 import com.whatsgo.app.core.db.LinkPreviewEntity
 import com.whatsgo.app.core.db.MessageEntity
@@ -56,7 +57,7 @@ class EngineGateway(
         val path = message.mediaLocalPath
         message.quotedId?.let { prepareQuote(it) }
         // media replies: the engine attaches the quote to the upload registered under localId
-        if (message.mediaType != null && message.mediaType != "text_once" && message.quotedId != null) {
+        if (message.mediaType != null && message.mediaType != "text_once" && message.mediaType != POLL_MESSAGE_TYPE && message.quotedId != null) {
             client.setReplyContext(localId, message.quotedId, message.quotedSenderJid ?: "", message.quotedText ?: "")
         }
         val preview = if (message.mediaType == null) previewFor(localId) else null
@@ -76,6 +77,13 @@ class EngineGateway(
                 client.sendReplyMessage(message.chatJid, message.text, message.quotedId,
                     message.quotedSenderJid, message.quotedText ?: "")
             } else client.sendTextMessage(message.chatJid, message.text)
+            POLL_MESSAGE_TYPE -> {
+                val quoted = message.quotedId != null && message.quotedSenderJid != null
+                client.sendPollMessage(
+                    message.chatJid, message.text, message.pollOptions.orEmpty(), message.pollSelectable.toLong(),
+                    if (quoted) message.quotedId.orEmpty() else "", message.quotedSenderJid.orEmpty(), message.quotedText.orEmpty()
+                )
+            }
             "text_once" -> client.sendViewOnceText(
                 message.chatJid, requireNotNull(message.mediaCaption), message.quotedId.orEmpty(),
                 message.quotedSenderJid.orEmpty(), message.quotedText.orEmpty()

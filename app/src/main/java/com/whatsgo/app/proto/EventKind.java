@@ -212,6 +212,14 @@ public enum EventKind
    * <code>STICKER_REUPLOAD = 52;</code>
    */
   STICKER_REUPLOAD(52),
+  /**
+   * <code>POLL_MESSAGE = 53;</code>
+   */
+  POLL_MESSAGE(53),
+  /**
+   * <code>POLL_VOTE = 54;</code>
+   */
+  POLL_VOTE(54),
   UNRECOGNIZED(-1),
   ;
 
@@ -419,6 +427,14 @@ public enum EventKind
    * <code>STICKER_REUPLOAD = 52;</code>
    */
   public static final int STICKER_REUPLOAD_VALUE = 52;
+  /**
+   * <code>POLL_MESSAGE = 53;</code>
+   */
+  public static final int POLL_MESSAGE_VALUE = 53;
+  /**
+   * <code>POLL_VOTE = 54;</code>
+   */
+  public static final int POLL_VOTE_VALUE = 54;
 
 
   @java.lang.Override
@@ -493,6 +509,8 @@ public enum EventKind
       case 50: return STICKER_REACTION;
       case 51: return CHAT_ACTION;
       case 52: return STICKER_REUPLOAD;
+      case 53: return POLL_MESSAGE;
+      case 54: return POLL_VOTE;
       default: return null;
     }
   }

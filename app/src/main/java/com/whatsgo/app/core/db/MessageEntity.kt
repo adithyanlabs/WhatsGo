@@ -56,5 +56,7 @@ data class MessageEntity(
     /** What the engine needs to change the caption of a photo or video sent from this phone. */
     val editSource: ByteArray? = null,
     /** Chat addresses mentioned in a text this account sends, comma-separated. */
-    val mentions: String? = null
+    val mentions: String? = null,
+    val pollOptions: String? = null,
+    @ColumnInfo(defaultValue = "0") val pollSelectable: Int = 0
 )

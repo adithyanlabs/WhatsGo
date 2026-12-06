@@ -53,6 +53,10 @@ func (c *Client) dispatchContent(e *events.Message) {
 			e.Info.Timestamp.Unix(), e.Info.IsFromMe, "", "", e.Info.PushName, "")
 		return
 	}
+	if poll := pollCreation(e.Message); poll != nil {
+		c.dispatchPoll(e, poll)
+		return
+	}
 	if doc := e.Message.GetDocumentMessage(); doc != nil {
 		quotedID, quotedText, quotedSender := c.quoteOf(doc.GetContextInfo())
 		c.cb.OnDocumentMessage(

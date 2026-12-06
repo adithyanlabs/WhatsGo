@@ -63,6 +63,7 @@ private sealed interface NumberCheck {
 fun NewChatScreen(
     loadContacts: suspend () -> List<NewChatContact>,
     lookUpNumber: suspend (String) -> String?,
+    own: NewChatContact? = null,
     onBack: () -> Unit,
     onOpenChat: (jid: String, name: String, avatarPath: String?) -> Unit,
     onAvatarClick: (ChatItem) -> Unit = {},
@@ -99,8 +100,8 @@ fun NewChatScreen(
         }
     }
 
-    val shown = remember(contacts, query) {
-        val all = contacts.orEmpty()
+    val shown = remember(contacts, query, own?.jid) {
+        val all = contacts.orEmpty().filter { it.jid != own?.jid }
         val q = query.trim()
         if (q.isEmpty()) all
         else {
@@ -170,6 +171,11 @@ fun NewChatScreen(
                         onStart = ::startNumberChat
                     )
                 }
+                val ownShown = own?.takeIf { me ->
+                    val q = query.trim()
+                    q.isEmpty() || me.name.contains(q, ignoreCase = true) ||
+                        q.filter(Char::isDigit).let { it.isNotEmpty() && me.jid.substringBefore("@").contains(it) }
+                }
                 val list = contacts
                 when {
                     list == null -> item(key = "loading") {
@@ -177,7 +183,7 @@ fun NewChatScreen(
                             CircularProgressIndicator()
                         }
                     }
-                    shown.isEmpty() -> item(key = "empty") {
+                    shown.isEmpty() && ownShown == null -> item(key = "empty") {
                         Text(
                             stringResource(if (list.isEmpty()) R.string.ui_no_contacts_on_whatsapp else R.string.ui_no_matching_contacts),
                             Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 16.dp),
@@ -194,6 +200,20 @@ fun NewChatScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                        if (ownShown != null) item(key = "own") {
+                            val photo = avatars[ownShown.jid] ?: ownShown.avatarPath
+                            LaunchedEffect(ownShown.jid, photo == null) { if (photo == null) onAvatarNeeded(ownShown.jid) }
+                            ContactRow(
+                                contact = ownShown.copy(name = stringResource(R.string.ui_x_you, ownShown.name)),
+                                photo = photo,
+                                first = true,
+                                last = shown.isEmpty(),
+                                onClick = { onOpenChat(ownShown.jid, ownShown.name, photo) },
+                                onAvatarClick = {
+                                    onAvatarClick(ChatItem(id = ownShown.jid, name = ownShown.name, lastMessage = "", avatarPath = photo))
+                                }
+                            )
+                        }
                         // grouped rows: big corners at both ends of the list, small ones where rows meet
                         itemsIndexed(shown, key = { _, c -> c.jid }) { index, contact ->
                             // photos are fetched as rows come into view, and show once saved
@@ -202,7 +222,7 @@ fun NewChatScreen(
                             ContactRow(
                                 contact = contact,
                                 photo = photo,
-                                first = index == 0,
+                                first = index == 0 && ownShown == null,
                                 last = index == shown.lastIndex,
                                 onClick = { onOpenChat(contact.jid, contact.name, photo) },
                                 onAvatarClick = {

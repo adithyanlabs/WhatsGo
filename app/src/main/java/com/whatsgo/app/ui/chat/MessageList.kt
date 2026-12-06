@@ -489,6 +489,7 @@ private val MEDIA_WIDTH = 264.dp
 /** Thin frame of bubble colour around an image/video. */
 private val MEDIA_FRAME = 4.dp
 private val DOCUMENT_WIDTH = 272.dp
+private val POLL_WIDTH = 280.dp
 /** Voice notes and audio files: wide enough for the button, a seekable track and the speed control. */
 private val AUDIO_WIDTH = 296.dp
 /** Bare sticker size (no bubble). */
@@ -642,8 +643,10 @@ private fun MessageBubbleContent(
     val audioMedia = (mediaType == MediaType.AUDIO || mediaType == MediaType.VOICE) &&
             message.viewOnceKind == null && (!message.isDeleted || message.showDeletedContent)
     val linkPreview = message.linkPreview?.takeIf { message.viewOnceKind == null }
+    val pollBubble = message.poll != null && (!message.isDeleted || message.showDeletedContent)
     val columnWidth: Modifier = when {
         channelPost -> Modifier.fillMaxWidth()
+        pollBubble -> Modifier.width(POLL_WIDTH)
         visualMedia -> Modifier.width(MEDIA_WIDTH + MEDIA_FRAME * 2)
         documentMedia -> Modifier.width(DOCUMENT_WIDTH)
         audioMedia -> Modifier.width(AUDIO_WIDTH)
@@ -654,7 +657,7 @@ private fun MessageBubbleContent(
         // plain text: the bubble wraps the measured text (see MessageTextWithFooter)
         else -> Modifier
     }
-    val fixedWidth = channelPost || visualMedia || documentMedia || audioMedia || message.replyTo != null ||
+    val fixedWidth = channelPost || visualMedia || documentMedia || audioMedia || pollBubble || message.replyTo != null ||
         linkPreview != null || sender?.phone != null
     // text-ish rows inside a media bubble get the normal bubble inset back
     val rowInset = if (visualMedia) Modifier.padding(horizontal = 8.dp) else Modifier
@@ -747,6 +750,26 @@ private fun MessageBubbleContent(
                         onLongClick = onLongClick
                     )
                     Spacer(Modifier.height(if (visualMedia) MEDIA_FRAME else 6.dp))
+                }
+
+                message.poll?.takeIf { !message.isDeleted || message.showDeletedContent }?.let { poll ->
+                    val canVote = !selectionMode && actions != null && message.status != MessageStatus.SENDING &&
+                        message.status != MessageStatus.FAILED && !message.isDeleted && !message.messageId.startsWith("local_")
+                    Text(
+                        message.text,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                    PollBubbleBody(
+                        poll = poll,
+                        canVote = canVote,
+                        onVote = { option -> actions?.onPollVote?.invoke(message, option) },
+                        onShowVotes = { if (selectionMode) onToggle() else actions?.onPollVotes?.invoke(message) },
+                        onLongClick = onLongClick,
+                        footer = { TimestampRow(message = message, isMine = isMine) }
+                    )
+                    return@Column
                 }
 
                 if (viewOnceReopenable) {
@@ -1438,7 +1461,9 @@ internal class MessageActions(
     val onSender: (String) -> Unit,
     val onGroupInvite: (String) -> Unit,
     /** Null while edit history is off, when "Edited" is only a label. */
-    val onEditHistory: ((ChatMessage) -> Unit)? = null
+    val onEditHistory: ((ChatMessage) -> Unit)? = null,
+    val onPollVote: (ChatMessage, String) -> Unit = { _, _ -> },
+    val onPollVotes: (ChatMessage) -> Unit = {}
 )
 
 internal val LocalMessageActions = androidx.compose.runtime.staticCompositionLocalOf<MessageActions?> { null }

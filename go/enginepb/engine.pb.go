@@ -75,6 +75,8 @@ const (
 	EventKind_STICKER_REACTION       EventKind = 50
 	EventKind_CHAT_ACTION            EventKind = 51
 	EventKind_STICKER_REUPLOAD       EventKind = 52
+	EventKind_POLL_MESSAGE           EventKind = 53
+	EventKind_POLL_VOTE              EventKind = 54
 )
 
 // Enum value maps for EventKind.
@@ -131,6 +133,8 @@ var (
 		50: "STICKER_REACTION",
 		51: "CHAT_ACTION",
 		52: "STICKER_REUPLOAD",
+		53: "POLL_MESSAGE",
+		54: "POLL_VOTE",
 	}
 	EventKind_value = map[string]int32{
 		"EVENT_KIND_UNSPECIFIED": 0,
@@ -184,6 +188,8 @@ var (
 		"STICKER_REACTION":       50,
 		"CHAT_ACTION":            51,
 		"STICKER_REUPLOAD":       52,
+		"POLL_MESSAGE":           53,
+		"POLL_VOTE":              54,
 	}
 )
 
@@ -4086,6 +4092,222 @@ func (x *StickerReuploadEvent) GetFileLength() int64 {
 	return 0
 }
 
+type PollMessageEvent struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ChatJid         string                 `protobuf:"bytes,1,opt,name=chat_jid,json=chatJid,proto3" json:"chat_jid,omitempty"`
+	SenderJid       string                 `protobuf:"bytes,2,opt,name=sender_jid,json=senderJid,proto3" json:"sender_jid,omitempty"`
+	MessageId       string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	Question        string                 `protobuf:"bytes,4,opt,name=question,proto3" json:"question,omitempty"`
+	Options         string                 `protobuf:"bytes,5,opt,name=options,proto3" json:"options,omitempty"`
+	SelectableCount int64                  `protobuf:"varint,6,opt,name=selectable_count,json=selectableCount,proto3" json:"selectable_count,omitempty"`
+	Timestamp       int64                  `protobuf:"varint,7,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	FromMe          bool                   `protobuf:"varint,8,opt,name=from_me,json=fromMe,proto3" json:"from_me,omitempty"`
+	QuotedId        string                 `protobuf:"bytes,9,opt,name=quoted_id,json=quotedId,proto3" json:"quoted_id,omitempty"`
+	QuotedText      string                 `protobuf:"bytes,10,opt,name=quoted_text,json=quotedText,proto3" json:"quoted_text,omitempty"`
+	QuotedSenderJid string                 `protobuf:"bytes,11,opt,name=quoted_sender_jid,json=quotedSenderJid,proto3" json:"quoted_sender_jid,omitempty"`
+	SenderPushName  string                 `protobuf:"bytes,12,opt,name=sender_push_name,json=senderPushName,proto3" json:"sender_push_name,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PollMessageEvent) Reset() {
+	*x = PollMessageEvent{}
+	mi := &file_engine_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollMessageEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollMessageEvent) ProtoMessage() {}
+
+func (x *PollMessageEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollMessageEvent.ProtoReflect.Descriptor instead.
+func (*PollMessageEvent) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *PollMessageEvent) GetChatJid() string {
+	if x != nil {
+		return x.ChatJid
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetSenderJid() string {
+	if x != nil {
+		return x.SenderJid
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetOptions() string {
+	if x != nil {
+		return x.Options
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetSelectableCount() int64 {
+	if x != nil {
+		return x.SelectableCount
+	}
+	return 0
+}
+
+func (x *PollMessageEvent) GetTimestamp() int64 {
+	if x != nil {
+		return x.Timestamp
+	}
+	return 0
+}
+
+func (x *PollMessageEvent) GetFromMe() bool {
+	if x != nil {
+		return x.FromMe
+	}
+	return false
+}
+
+func (x *PollMessageEvent) GetQuotedId() string {
+	if x != nil {
+		return x.QuotedId
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetQuotedText() string {
+	if x != nil {
+		return x.QuotedText
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetQuotedSenderJid() string {
+	if x != nil {
+		return x.QuotedSenderJid
+	}
+	return ""
+}
+
+func (x *PollMessageEvent) GetSenderPushName() string {
+	if x != nil {
+		return x.SenderPushName
+	}
+	return ""
+}
+
+type PollVoteEvent struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ChatJid        string                 `protobuf:"bytes,1,opt,name=chat_jid,json=chatJid,proto3" json:"chat_jid,omitempty"`
+	PollId         string                 `protobuf:"bytes,2,opt,name=poll_id,json=pollId,proto3" json:"poll_id,omitempty"`
+	VoterJid       string                 `protobuf:"bytes,3,opt,name=voter_jid,json=voterJid,proto3" json:"voter_jid,omitempty"`
+	FromMe         bool                   `protobuf:"varint,4,opt,name=from_me,json=fromMe,proto3" json:"from_me,omitempty"`
+	SelectedHashes string                 `protobuf:"bytes,5,opt,name=selected_hashes,json=selectedHashes,proto3" json:"selected_hashes,omitempty"`
+	Timestamp      int64                  `protobuf:"varint,6,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PollVoteEvent) Reset() {
+	*x = PollVoteEvent{}
+	mi := &file_engine_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollVoteEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollVoteEvent) ProtoMessage() {}
+
+func (x *PollVoteEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollVoteEvent.ProtoReflect.Descriptor instead.
+func (*PollVoteEvent) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *PollVoteEvent) GetChatJid() string {
+	if x != nil {
+		return x.ChatJid
+	}
+	return ""
+}
+
+func (x *PollVoteEvent) GetPollId() string {
+	if x != nil {
+		return x.PollId
+	}
+	return ""
+}
+
+func (x *PollVoteEvent) GetVoterJid() string {
+	if x != nil {
+		return x.VoterJid
+	}
+	return ""
+}
+
+func (x *PollVoteEvent) GetFromMe() bool {
+	if x != nil {
+		return x.FromMe
+	}
+	return false
+}
+
+func (x *PollVoteEvent) GetSelectedHashes() string {
+	if x != nil {
+		return x.SelectedHashes
+	}
+	return ""
+}
+
+func (x *PollVoteEvent) GetTimestamp() int64 {
+	if x != nil {
+		return x.Timestamp
+	}
+	return 0
+}
+
 var File_engine_proto protoreflect.FileDescriptor
 
 const file_engine_proto_rawDesc = "" +
@@ -4470,7 +4692,31 @@ const file_engine_proto_rawDesc = "" +
 	"\vfile_sha256\x18\x05 \x01(\fR\n" +
 	"fileSha256\x12\x1f\n" +
 	"\vfile_length\x18\x06 \x01(\x03R\n" +
-	"fileLength*\xf5\a\n" +
+	"fileLength\"\x97\x03\n" +
+	"\x10PollMessageEvent\x12\x19\n" +
+	"\bchat_jid\x18\x01 \x01(\tR\achatJid\x12\x1d\n" +
+	"\n" +
+	"sender_jid\x18\x02 \x01(\tR\tsenderJid\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\x12\x1a\n" +
+	"\bquestion\x18\x04 \x01(\tR\bquestion\x12\x18\n" +
+	"\aoptions\x18\x05 \x01(\tR\aoptions\x12)\n" +
+	"\x10selectable_count\x18\x06 \x01(\x03R\x0fselectableCount\x12\x1c\n" +
+	"\ttimestamp\x18\a \x01(\x03R\ttimestamp\x12\x17\n" +
+	"\afrom_me\x18\b \x01(\bR\x06fromMe\x12\x1b\n" +
+	"\tquoted_id\x18\t \x01(\tR\bquotedId\x12\x1f\n" +
+	"\vquoted_text\x18\n" +
+	" \x01(\tR\n" +
+	"quotedText\x12*\n" +
+	"\x11quoted_sender_jid\x18\v \x01(\tR\x0fquotedSenderJid\x12(\n" +
+	"\x10sender_push_name\x18\f \x01(\tR\x0esenderPushName\"\xc0\x01\n" +
+	"\rPollVoteEvent\x12\x19\n" +
+	"\bchat_jid\x18\x01 \x01(\tR\achatJid\x12\x17\n" +
+	"\apoll_id\x18\x02 \x01(\tR\x06pollId\x12\x1b\n" +
+	"\tvoter_jid\x18\x03 \x01(\tR\bvoterJid\x12\x17\n" +
+	"\afrom_me\x18\x04 \x01(\bR\x06fromMe\x12'\n" +
+	"\x0fselected_hashes\x18\x05 \x01(\tR\x0eselectedHashes\x12\x1c\n" +
+	"\ttimestamp\x18\x06 \x01(\x03R\ttimestamp*\x96\b\n" +
 	"\tEventKind\x12\x1a\n" +
 	"\x16EVENT_KIND_UNSPECIFIED\x10\x00\x12\v\n" +
 	"\aQR_CODE\x10\x01\x12\x10\n" +
@@ -4526,7 +4772,9 @@ const file_engine_proto_rawDesc = "" +
 	"\x10MESSAGE_REACTION\x101\x12\x14\n" +
 	"\x10STICKER_REACTION\x102\x12\x0f\n" +
 	"\vCHAT_ACTION\x103\x12\x14\n" +
-	"\x10STICKER_REUPLOAD\x104BL\n" +
+	"\x10STICKER_REUPLOAD\x104\x12\x10\n" +
+	"\fPOLL_MESSAGE\x105\x12\r\n" +
+	"\tPOLL_VOTE\x106BL\n" +
 	"\x15com.whatsgo.app.protoH\x03P\x01Z/github.com/adithyanlabs/whatsgo/engine/enginepbb\x06proto3"
 
 var (
@@ -4542,7 +4790,7 @@ func file_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
 var file_engine_proto_goTypes = []any{
 	(EventKind)(0),                    // 0: whatsgo.engine.EventKind
 	(*MediaRef)(nil),                  // 1: whatsgo.engine.MediaRef
@@ -4597,6 +4845,8 @@ var file_engine_proto_goTypes = []any{
 	(*StickerReactionEvent)(nil),      // 50: whatsgo.engine.StickerReactionEvent
 	(*ChatActionEvent)(nil),           // 51: whatsgo.engine.ChatActionEvent
 	(*StickerReuploadEvent)(nil),      // 52: whatsgo.engine.StickerReuploadEvent
+	(*PollMessageEvent)(nil),          // 53: whatsgo.engine.PollMessageEvent
+	(*PollVoteEvent)(nil),             // 54: whatsgo.engine.PollVoteEvent
 }
 var file_engine_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -4617,7 +4867,7 @@ func file_engine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_engine_proto_rawDesc), len(file_engine_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   52,
+			NumMessages:   54,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

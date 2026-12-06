@@ -6,6 +6,7 @@ import com.whatsgo.app.ui.chat.LinkPreview
 import com.whatsgo.app.core.db.LinkPreviewEntity
 import android.util.Base64
 import com.whatsgo.app.core.db.OWN_REACTOR
+import com.whatsgo.app.core.db.PollVoteEntity
 
 import com.whatsgo.app.core.db.ReactionEntity
 import com.whatsgo.app.core.db.StickerReactionEntity
@@ -237,6 +238,7 @@ class ChatSession(
         class Edit(val chatJid: String, val id: String, val senderJid: String, val fromMe: Boolean, val text: String) : Op()
         class Reaction(val id: String, val reactor: String, val emoji: String, val ts: Long) : Op()
         class StickerReaction(val reaction: StickerReactionEntity) : Op()
+        class PollVote(val vote: PollVoteEntity) : Op()
         class Receipt(val id: String, val jid: String, val kind: String, val ts: Long) : Op() {
             val isHistory: Boolean get() = kind == HISTORY_READ || kind == HISTORY_DELIVERED
         }
@@ -433,7 +435,10 @@ class ChatSession(
             }
         }
         override fun onOwnAbout(about: String) { _events.tryEmit(LoginEvent.OwnAboutUpdated(about)) }
-        override fun onOwnAvatarChanged(pictureID: String, removed: Boolean) { _events.tryEmit(LoginEvent.OwnAvatarChanged(removed)) }
+        override fun onOwnAvatarChanged(pictureID: String, removed: Boolean) {
+            forgetOwnAvatar()
+            _events.tryEmit(LoginEvent.OwnAvatarChanged(removed))
+        }
         override fun onPictureChanged(jid: String, pictureID: String, removed: Boolean) {
             scope.launch { handlePictureChanged(jid, removed) }
         }
@@ -787,6 +792,30 @@ class ChatSession(
                 reactionID, targetID, if (fromMe) OWN_REACTOR else reactorJID, fileEncSHA256.toHex(), timestamp, sound
             )))
         }
+        override fun onPollMessage(
+            chatJID: String, senderJID: String, messageID: String, question: String, options: String,
+            selectableCount: Long, timestamp: Long, fromMe: Boolean, quotedID: String, quotedText: String,
+            quotedSenderJID: String, senderPushName: String
+        ) {
+            ops.trySend(Op.Msg(
+                Incoming(
+                    MessageEntity(
+                        messageId = messageID, chatJid = chatJID, senderJid = senderJID,
+                        text = question, timestamp = timestamp, fromMe = fromMe, isRead = fromMe,
+                        quotedId = quotedID.ifBlank { null },
+                        quotedText = quotedText.ifBlank { null },
+                        quotedSenderJid = quotedSenderJID.ifBlank { null },
+                        mediaType = POLL_MESSAGE_TYPE,
+                        pollOptions = options,
+                        pollSelectable = selectableCount.toInt()
+                    ),
+                    chatJID, senderJID, fromMe, senderPushName
+                )
+            ))
+        }
+        override fun onPollVote(chatJID: String, pollID: String, voterJID: String, fromMe: Boolean, selectedHashes: String, timestamp: Long) {
+            ops.trySend(Op.PollVote(PollVoteEntity(pollID, if (fromMe) OWN_REACTOR else voterJID, selectedHashes, timestamp)))
+        }
         override fun onReceiptInfo(messageID: String, jid: String, kind: String, timestamp: Long) {
             ops.trySend(Op.Receipt(messageID, jid, kind, timestamp))
         }
@@ -814,6 +843,7 @@ class ChatSession(
 
         scope.launch { loadGoneStickers() }
         scope.launch { runCatching { db.messageDao().failStaleSending() } }
+        scope.launch { runCatching { db.messageDao().removeSecurityCodeNotices() } }
         scope.launch {
             viewOnceSavedDir.listFiles()?.filter { it.name.endsWith(VIEW_ONCE_PARTIAL_SUFFIX) }?.forEach { it.delete() }
             // turning the setting on also saves what arrived while it was off
@@ -945,6 +975,11 @@ class ChatSession(
                                 flush(batch)
                                 val reaction = cur.reaction
                                 store("sticker reaction") { db.stickerReactionDao().upsert(reaction) }
+                            }
+                            is Op.PollVote -> {
+                                flush(batch)
+                                val vote = cur.vote
+                                store("poll vote") { applyPollVote(vote) }
                             }
                             is Op.Forwarded -> {
                                 flush(batch)
@@ -1396,6 +1431,7 @@ class ChatSession(
             when {
                 ViewOnceKind.fromWireType(type) != null -> R.string.attachment_view_once
                 type == null -> return message.text
+                type == POLL_MESSAGE_TYPE -> return appContext.getString(R.string.poll_notification, message.text)
                 else -> {
                     message.mediaCaption?.takeIf { it.isNotBlank() }?.let { return it }
                     when (type) {
@@ -2396,6 +2432,7 @@ class ChatSession(
             db.receiptDao().deleteFor(chunk)
             db.reactionDao().deleteFor(chunk)
             db.stickerReactionDao().deleteFor(chunk)
+            db.pollVoteDao().deleteFor(chunk)
         }
     }
 
@@ -2406,17 +2443,6 @@ class ChatSession(
             "delete_chat" -> {
                 removeMessagesLocally(db.messageDao().idsUpTo(chatJid, timestamp))
                 if (!db.messageDao().chatExists(chatJid)) db.chatStateDao().clear(chatJid)
-            }
-            "identity_changed" -> {
-                if (!db.messageDao().chatExists(chatJid)) return
-                val name = db.contactDao().getName(chatJid)?.takeIf { it.isNotBlank() } ?: chatJid.substringBefore('@')
-                db.messageDao().insertIgnore(
-                    MessageEntity(
-                        messageId = "identity_${chatJid}_$timestamp", chatJid = chatJid, senderJid = chatJid,
-                        text = appContext.getString(R.string.ui_notice_security_code_changed, name),
-                        timestamp = timestamp, fromMe = false, isRead = true, mediaType = SYSTEM_MESSAGE_TYPE
-                    )
-                )
             }
             else -> return
         }
@@ -2464,6 +2490,65 @@ class ChatSession(
             false
         }
     }
+
+    // ---- polls ----
+    private val pollVoteLock = Mutex()
+
+    private suspend fun applyPollVote(vote: PollVoteEntity) {
+        val dao = db.pollVoteDao()
+        val old = dao.get(vote.pollId, vote.voterJid)
+        if (old != null && old.timestamp > vote.timestamp) return
+        if (vote.hashes.isEmpty()) dao.remove(vote.pollId, vote.voterJid) else dao.upsert(vote)
+    }
+
+    fun sendPoll(chatJid: String, question: String, options: List<String>, multiple: Boolean, quote: Quote? = null): Boolean {
+        val cleaned = cleanPollOptions(options)
+        if (!pollCanBeSent(question, options) || chatJid.endsWith("@newsletter")) return false
+        val tempId = messageRepository.newLocalId()
+        val nowSeconds = nowSec()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            messageRepository.inOrder(chatJid) {
+                val message = MessageEntity(
+                    messageId = tempId, chatJid = chatJid, senderJid = client.getOwnJID(),
+                    text = question.trim(), timestamp = nowSeconds, fromMe = true, isRead = true,
+                    status = "sending", mediaType = POLL_MESSAGE_TYPE,
+                    pollOptions = joinPollOptions(cleaned), pollSelectable = if (multiple) 0 else 1
+                ).withQuote(quote)
+                messageRepository.send(message).exceptionOrNull()?.let {
+                    _events.tryEmit(LoginEvent.Error(it.message ?: "send_failed"))
+                }
+            }
+        }
+        return true
+    }
+
+    suspend fun votePoll(messageId: String, selected: List<String>): Boolean = withContext(Dispatchers.IO) {
+        pollVoteLock.withLock {
+            val message = db.messageDao().getById(messageId) ?: return@withLock false
+            if (message.mediaType != POLL_MESSAGE_TYPE || message.messageId.startsWith("local_") || message.isDeleted) {
+                return@withLock false
+            }
+            val dao = db.pollVoteDao()
+            val previous = dao.get(messageId, OWN_REACTOR)
+            val hashes = selected.joinToString(",") { pollOptionHash(it) }
+            if (hashes.isEmpty()) dao.remove(messageId, OWN_REACTOR)
+            else dao.upsert(PollVoteEntity(messageId, OWN_REACTOR, hashes, nowSec()))
+            try {
+                client.sendPollVote(
+                    message.chatJid, if (message.fromMe) "" else message.senderJid, messageId,
+                    message.fromMe, joinPollOptions(selected)
+                )
+                if (selected.isNotEmpty()) replied(message.chatJid)
+                true
+            } catch (e: Exception) {
+                Log.w("ChatSession", "poll vote failed", e)
+                if (previous != null) dao.upsert(previous) else dao.remove(messageId, OWN_REACTOR)
+                false
+            }
+        }
+    }
+
+    fun observePollVotes(messageId: String) = db.pollVoteDao().observe(messageId)
 
     // ---- sticker reactions ----
     fun observeStickerReactions(messageId: String) = db.stickerReactionDao().observe(messageId)
@@ -2664,7 +2749,7 @@ class ChatSession(
             val sources = ids.chunked(500).flatMap { db.messageDao().getByIds(it) }
                 .sortedBy { it.timestamp }
             for (target in targets) for (src in sources) {
-                if (src.isDeleted || ViewOnceKind.fromWireType(src.mediaType) != null) continue
+                if (src.isDeleted || ViewOnceKind.fromWireType(src.mediaType) != null || src.mediaType == POLL_MESSAGE_TYPE) continue
                 if (src.mediaType == null) forwardText(src, target, label) else forwardMedia(src, target, label)
             }
         }
@@ -3731,6 +3816,13 @@ class ChatSession(
 
     suspend fun setOwnAvatar(jpegPath: String) = withContext(Dispatchers.IO) {
         client.setOwnAvatar(jpegPath)
+        forgetOwnAvatar()
+    }
+
+    private fun forgetOwnAvatar() {
+        val own = runCatching { client.getOwnJID() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        avatarFiles(avatarDir("avatars_full"), own).forEach { it.delete() }
+        scope.launch { fetchPreviewAvatar(own, force = true) }
     }
 
     private val groupInfoCache = ConcurrentHashMap<String, GroupInfoData>()

@@ -79,6 +79,8 @@ type loginCallback interface {
 	OnStickerReaction(chatJID string, targetID string, reactionID string, reactorJID string, timestamp int64, fromMe bool, url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64, mimetype string, animated bool, width int64, height int64)
 	OnChatAction(chatJID string, messageID string, kind string, timestamp int64)
 	OnStickerReupload(url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64)
+	OnPollMessage(chatJID string, senderJID string, messageID string, question string, options string, selectableCount int64, timestamp int64, fromMe bool, quotedID string, quotedText string, quotedSenderJID string, senderPushName string)
+	OnPollVote(chatJID string, pollID string, voterJID string, fromMe bool, selectedHashes string, timestamp int64)
 }
 
 type Client struct {
