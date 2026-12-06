@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -68,7 +69,7 @@ private const val DESCRIPTION_LIMIT = 2048
 private const val DESCRIPTION_COLLAPSED_LINES = 4
 private const val SEARCHABLE_MEMBER_COUNT = 12
 
-private enum class Sheet { NAME, DESCRIPTION, TIMER, INVITE, ADD_MEMBERS, REQUESTS, LINK_GROUP }
+private enum class Sheet { NAME, TIMER, INVITE, ADD_MEMBERS, REQUESTS, LINK_GROUP }
 
 private class Confirmation(val title: String, val body: String, val confirm: String, val run: () -> Unit)
 
@@ -245,7 +246,7 @@ fun GroupInfoScreen(
 
                 if (info.description.isNotBlank() || info.canEditInfo) {
                     item(key = "description") {
-                        DescriptionCard(info, enabled = !state.busy) { sheet = Sheet.DESCRIPTION }
+                        DescriptionCard(info, enabled = !state.busy, onSave = viewModel::setDescription)
                     }
                 }
 
@@ -427,11 +428,6 @@ fun GroupInfoScreen(
             stringResource(R.string.ui_group_name), info.name, NAME_LIMIT, singleLine = true, allowEmpty = false,
             onSave = { viewModel.rename(it); sheet = null }, onDismiss = { sheet = null }
         )
-        Sheet.DESCRIPTION -> EditTextDialog(
-            stringResource(R.string.ui_description), info.description, DESCRIPTION_LIMIT,
-            singleLine = false, allowEmpty = true,
-            onSave = { viewModel.setDescription(it); sheet = null }, onDismiss = { sheet = null }
-        )
         Sheet.TIMER -> TimerSheet(
             info.ephemeralSeconds,
             onPick = { viewModel.setDisappearing(it); sheet = null }, onDismiss = { sheet = null }
@@ -564,33 +560,68 @@ private fun InfoRow(
 }
 
 @Composable
-private fun DescriptionCard(info: GroupInfoData, enabled: Boolean, onEdit: () -> Unit) {
+private fun DescriptionCard(info: GroupInfoData, enabled: Boolean, onSave: (String) -> Unit) {
     var expanded by rememberSaveable(info.description) { mutableStateOf(false) }
     var overflows by remember(info.description) { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf(info.description) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val cs = MaterialTheme.colorScheme
-    GroupedItem(onClick = if (info.canEditInfo && enabled) onEdit else null) {
+    val length = draft.codePointCount(0, draft.length)
+    val changed = draft.trim() != info.description.trim()
+    val startEditing = {
+        draft = info.description
+        editing = true
+    }
+    androidx.compose.runtime.LaunchedEffect(editing) { if (editing) focus.requestFocus() }
+    GroupedItem(onClick = if (info.canEditInfo && enabled && !editing) startEditing else null) {
         Column(Modifier.fillMaxWidth().animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.ui_description), style = MaterialTheme.typography.labelLarge,
                     color = cs.primary, modifier = Modifier.weight(1f)
                 )
-                if (info.canEditInfo) Icon(
+                if (info.canEditInfo && !editing) Icon(
                     Icons.Filled.Edit, stringResource(R.string.ui_change_description),
                     tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Text(
-                info.description.ifBlank { stringResource(R.string.ui_add_a_description) },
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (info.description.isBlank()) cs.onSurfaceVariant else cs.onSurface,
-                maxLines = if (expanded) Int.MAX_VALUE else DESCRIPTION_COLLAPSED_LINES,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow }
-            )
-            if (overflows) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
-                Text(stringResource(if (expanded) R.string.ui_show_less else R.string.ui_read_more))
+            if (editing) {
+                androidx.compose.material3.TextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text(stringResource(R.string.ui_add_a_description)) },
+                    isError = length > DESCRIPTION_LIMIT,
+                    supportingText = { Text(stringResource(R.string.ui_x_of_y_characters, length, DESCRIPTION_LIMIT)) },
+                    maxLines = 8,
+                    colors = androidx.compose.material3.TextFieldDefaults.colors(
+                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        errorContainerColor = androidx.compose.ui.graphics.Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { editing = false }) { Text(stringResource(R.string.ui_cancel)) }
+                    Spacer(Modifier.width(8.dp))
+                    androidx.compose.material3.Button(
+                        onClick = { onSave(draft.trim()); editing = false },
+                        enabled = enabled && changed && length <= DESCRIPTION_LIMIT
+                    ) { Text(stringResource(R.string.ui_save)) }
+                }
+            } else {
+                Text(
+                    info.description.ifBlank { stringResource(R.string.ui_add_a_description) },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (info.description.isBlank()) cs.onSurfaceVariant else cs.onSurface,
+                    maxLines = if (expanded) Int.MAX_VALUE else DESCRIPTION_COLLAPSED_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow }
+                )
+                if (overflows) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                    Text(stringResource(if (expanded) R.string.ui_show_less else R.string.ui_read_more))
+                }
             }
         }
     }
