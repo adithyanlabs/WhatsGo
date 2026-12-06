@@ -256,9 +256,16 @@ fun ConversationScreen(
     )
     val isOnline = liveSubtitle != null && activeLabels.any { displayStatus.endsWith(it, ignoreCase = true) }
 
-    val shownName = channel?.name
+    val baseName = channel?.name
         ?: groupInfo?.name?.takeIf { it.isNotBlank() }
         ?: contactName
+    val selfName = stringResource(R.string.ui_x_you, baseName)
+    val selfSuffix = stringResource(R.string.ui_x_you, "")
+    val shownName = when {
+        chatJid.endsWith("@g.us") || channel != null || !viewModel.isOwnChat(chatJid) -> baseName
+        baseName.endsWith(selfSuffix) -> baseName
+        else -> selfName
+    }
     SideEffect { viewModel.setChatTitle(shownName, avatarPath) }
     val playingElsewhere = rememberNowPlaying(viewModel.voicePlayer, exceptChat = chatJid)
     val profile = remember(shownName, displayStatus, isOnline, avatarPath, phone) {

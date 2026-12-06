@@ -30,7 +30,6 @@ object AboutInfo {
 
     // Support methods. The support button appears once either one is set.
     const val UPI_ID = "adithyanr@kotakbank"
-    const val UPI_PAYEE_NAME = "WhatsGo"
     const val SPONSOR_URL = "https://ko-fi.com/adithyanr"
     val supportConfigured get() = UPI_ID.isNotBlank() || SPONSOR_URL.isNotBlank()
 

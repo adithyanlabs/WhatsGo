@@ -682,6 +682,15 @@ fun ChatAppRoot(
                     wallpaperUri = themeSettings.homeWallpaperUri,
                     wallpaperDim = themeSettings.homeWallpaperDim,
                     lookUpNumber = chatListViewModel::lookUpPhoneNumber,
+                    own = remember(ownProfile.name, ownProfile.avatarUri) {
+                        profileViewModel.ownJid.takeIf { it.contains('@') }?.let { raw ->
+                            val jid = raw.substringBefore('@').substringBefore(':') + "@" + raw.substringAfter('@')
+                            NewChatContact(
+                                jid, ownProfile.name.ifBlank { jid.substringBefore("@") },
+                                ownProfile.avatarUri?.let { android.net.Uri.parse(it) }?.takeIf { it.scheme == "file" }?.path
+                            )
+                        }
+                    },
                     onBack = { showNewChat = false },
                     onAvatarClick = { contact -> contactCardName = contact.name; profileCardChatId = contact.id },
                     onOpenChat = { jid, name, avatar ->

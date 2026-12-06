@@ -248,7 +248,7 @@ class ChatListViewModel(
                 withContext(Dispatchers.Default) { PhoneFormatter.format(getApplication(), s.chatJid) }
             saved != null -> saved
             else -> resolveName(s.chatJid)
-        }
+        }.let { if (!isGroup && !s.chatJid.endsWith("@newsletter") && isOwnChat(s.chatJid)) str(R.string.ui_x_you, it) else it }
 
         val viewOnce = ViewOnceKind.fromWireType(s.mediaType)
         val raw = when {
@@ -322,6 +322,15 @@ class ChatListViewModel(
             else -> return null
         }
         return PreviewIcon(0, kind)
+    }
+
+    private var ownUser = ""
+
+    private fun isOwnChat(jid: String): Boolean {
+        if (ownUser.isBlank()) {
+            ownUser = runCatching { session.ownJID().substringBefore(":").substringBefore("@") }.getOrDefault("")
+        }
+        return ownUser.isNotBlank() && ownUser == jid.substringBefore(":").substringBefore("@")
     }
 
     private suspend fun resolveName(jid: String): String {

@@ -304,6 +304,9 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
     @Query("UPDATE messages SET mediaDirectPath = :directPath WHERE messageId = :messageId")
     suspend fun setDirectPath(messageId: String, directPath: String)
 
+    @Query("SELECT DISTINCT chatJid FROM messages WHERE chatJid LIKE '%:%@s.whatsapp.net'")
+    suspend fun deviceAddressedChats(): List<String>
+
     @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE chatJid = :chatJid)")
     suspend fun chatExists(chatJid: String): Boolean
 

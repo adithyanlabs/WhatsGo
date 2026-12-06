@@ -433,7 +433,10 @@ class ChatSession(
             }
         }
         override fun onOwnAbout(about: String) { _events.tryEmit(LoginEvent.OwnAboutUpdated(about)) }
-        override fun onOwnAvatarChanged(pictureID: String, removed: Boolean) { _events.tryEmit(LoginEvent.OwnAvatarChanged(removed)) }
+        override fun onOwnAvatarChanged(pictureID: String, removed: Boolean) {
+            forgetOwnAvatar()
+            _events.tryEmit(LoginEvent.OwnAvatarChanged(removed))
+        }
         override fun onPictureChanged(jid: String, pictureID: String, removed: Boolean) {
             scope.launch { handlePictureChanged(jid, removed) }
         }
@@ -813,6 +816,10 @@ class ChatSession(
     init {
 
         scope.launch { loadGoneStickers() }
+        scope.launch {
+            runCatching { db.messageDao().deviceAddressedChats().takeIf { it.isNotEmpty() }?.let(::deleteChats) }
+                .onFailure { Log.w("ChatSession", "chats with a device address not removed", it) }
+        }
         scope.launch { runCatching { db.messageDao().failStaleSending() } }
         scope.launch {
             viewOnceSavedDir.listFiles()?.filter { it.name.endsWith(VIEW_ONCE_PARTIAL_SUFFIX) }?.forEach { it.delete() }
@@ -3731,6 +3738,13 @@ class ChatSession(
 
     suspend fun setOwnAvatar(jpegPath: String) = withContext(Dispatchers.IO) {
         client.setOwnAvatar(jpegPath)
+        forgetOwnAvatar()
+    }
+
+    private fun forgetOwnAvatar() {
+        val own = runCatching { client.getOwnJID() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        avatarFiles(avatarDir("avatars_full"), own).forEach { it.delete() }
+        scope.launch { fetchPreviewAvatar(own, force = true) }
     }
 
     private val groupInfoCache = ConcurrentHashMap<String, GroupInfoData>()

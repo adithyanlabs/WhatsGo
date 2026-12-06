@@ -1002,6 +1002,8 @@ class ConversationViewModel(
         }
     }
 
+    fun isOwnChat(jid: String): Boolean = isOwnJid(jid)
+
     private fun isOwnJid(jid: String): Boolean {
         if (ownUser.isBlank()) {
             ownUser = runCatching { session.ownJID().substringBefore(":").substringBefore("@") }
