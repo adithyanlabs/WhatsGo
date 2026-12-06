@@ -46,7 +46,7 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private const val MAX_ZOOM = 5f
+internal const val MAX_ZOOM = 5f
 private const val MAX_DECODE_PX = 2048
 /** WhatsApp shows profile photos at up to 640×640. */
 private const val MAX_OUTPUT_PX = 640
@@ -174,7 +174,7 @@ fun SquareCropDialog(sourcePath: String, confirmLabel: String, onCropped: (File)
 }
 
 /** The picture upright and no larger than needed. Null if it can't be read. */
-private fun decodeForCrop(path: String): Bitmap? = runCatching {
+internal fun decodeForCrop(path: String): Bitmap? = runCatching {
     if (Build.VERSION.SDK_INT >= 28) {
         // ImageDecoder applies the camera's rotation itself
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(path))) { decoder, info, _ ->
@@ -209,7 +209,7 @@ private fun decodeForCrop(path: String): Bitmap? = runCatching {
     }
 }.onFailure { Log.w("SquareCrop", "could not decode the picture", it) }.getOrNull()
 
-private fun writeSquare(context: Context, image: Bitmap, square: CropSquare): File? = runCatching {
+internal fun writeSquare(context: Context, image: Bitmap, square: CropSquare): File? = runCatching {
     val cut = Bitmap.createBitmap(image, square.left, square.top, square.size, square.size)
     val side = square.size.coerceIn(MIN_OUTPUT_PX, MAX_OUTPUT_PX)
     val sized = Bitmap.createScaledBitmap(cut, side, side, true)

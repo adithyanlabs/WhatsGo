@@ -11,6 +11,7 @@ import com.whatsgo.app.core.ChatSession
 import com.whatsgo.app.data.ProfileRepository
 import com.whatsgo.app.ui.user.model.UserProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -91,13 +92,24 @@ class ProfileViewModel(
     /** Your own JID, for fetching your full-size photo from the server. */
     val ownJid: String get() = runCatching { session.ownJID() }.getOrDefault("")
 
-    /** Saves and uploads [cropped], the square JPEG from the crop screen, then deletes that temp file. */
-    fun updateAvatar(cropped: File) {
+    /**
+     * Saves and uploads [cropped], a JPEG from the crop screen, then deletes that temp file. With
+     * [wholePhoto] it need not be square: it is shrunk to fit and uploaded as it is.
+     */
+    fun updateAvatar(cropped: File, wholePhoto: Boolean = false) {
+        // one photo at a time: a second save would delete the file the first is still uploading
+        if (_isSavingAvatar.value) {
+            cropped.delete()
+            return
+        }
+        _isSavingAvatar.value = true
         viewModelScope.launch {
-            _isSavingAvatar.value = true
-            val ok = repo.updateAvatarFromUri(Uri.fromFile(cropped))
-            withContext(Dispatchers.IO) { cropped.delete() }
-            _isSavingAvatar.value = false
+            val ok = try {
+                repo.updateAvatarFromUri(Uri.fromFile(cropped), wholePhoto)
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { cropped.delete() }
+                _isSavingAvatar.value = false
+            }
             if (!ok) {
                 android.widget.Toast
                     .makeText(getApplication(), str(R.string.ui_couldn_t_use_that_photo), android.widget.Toast.LENGTH_SHORT)
