@@ -241,6 +241,7 @@ class ChatSession(
             val isHistory: Boolean get() = kind == HISTORY_READ || kind == HISTORY_DELIVERED
         }
         class ChatState(val jid: String, val kind: String, val value: Boolean, val ts: Long) : Op()
+        class ChatAction(val jid: String, val id: String, val kind: String, val ts: Long) : Op()
     }
 
     private val ops = Channel<Op>(Channel.UNLIMITED)
@@ -712,6 +713,11 @@ class ChatSession(
             if (!fromMe) saveSticker(url, directPath, mediaKey, fileEncSHA256, fileSHA256, fileLength, mimetype, animated, width, height, false, sound)
         }
 
+        override fun onStickerReupload(
+            url: String, directPath: String, mediaKey: ByteArray?, fileEncSHA256: ByteArray?,
+            fileSHA256: ByteArray?, fileLength: Long
+        ) = stickerReuploaded(url, directPath, mediaKey, fileEncSHA256, fileSHA256, fileLength)
+
         override fun onFavoriteSticker(
             url: String, directPath: String, mediaKey: ByteArray?, fileEncSHA256: ByteArray?,
             fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long, fileSHA256: ByteArray?
@@ -786,6 +792,9 @@ class ChatSession(
         }
         override fun onChatState(chatJID: String, kind: String, value: Boolean, timestamp: Long) {
             ops.trySend(Op.ChatState(chatJID, kind, value, timestamp))
+        }
+        override fun onChatAction(chatJID: String, messageID: String, kind: String, timestamp: Long) {
+            ops.trySend(Op.ChatAction(chatJID, messageID, kind, timestamp))
         }
     }
 
@@ -1007,6 +1016,11 @@ class ChatSession(
                                     runCatching { updateGroupTicks(messageId) }
                                         .onFailure { Log.w("ChatSession", "checking group receipts failed", it) }
                                 }
+                            }
+                            is Op.ChatAction -> {
+                                flush(batch)
+                                val action = cur
+                                store("chat action") { applyChatAction(action.jid, action.id, action.kind, action.ts) }
                             }
                             is Op.ChatState -> {
                                 flush(batch)
@@ -2190,6 +2204,14 @@ class ChatSession(
         }
     }
 
+    private suspend fun askSenderForMedia(e: MessageEntity): String? {
+        val key = e.mediaKey?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching { client.retryMedia(e.chatJid, e.senderJid, e.messageId, e.fromMe, key) }
+            .onFailure { Log.w("ChatSession", "media retry failed: ${it.message}") }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+            ?.also { db.messageDao().setDirectPath(e.messageId, it) }
+    }
+
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
     /**
@@ -2244,13 +2266,17 @@ class ChatSession(
                     val name = out.canonicalFile.relativeTo(mediaDir.canonicalFile).path
                     downloadNames[name] = messageId
                     try {
-                        val ok = downloadMedia(
-                            mediaType = e.mediaType ?: "image", url = e.mediaUrl ?: "",
-                            directPath = e.mediaDirectPath ?: "", mediaKey = e.mediaKey ?: ByteArray(0),
+                        fun attempt(url: String, directPath: String) = downloadMedia(
+                            mediaType = e.mediaType ?: "image", url = url,
+                            directPath = directPath, mediaKey = e.mediaKey ?: ByteArray(0),
                             fileEncSha256 = e.mediaFileEncSha256 ?: ByteArray(0),
                             fileSha256 = e.mediaFileSha256 ?: ByteArray(0),
                             fileLength = e.mediaFileLength ?: 0L, messageId = messageId, outPath = out.absolutePath
                         )
+                        var ok = attempt(e.mediaUrl ?: "", e.mediaDirectPath ?: "")
+                        if (!ok && messageId !in cancelledDownloads) {
+                            askSenderForMedia(e)?.let { ok = attempt("", it) }
+                        }
                         if (ok) {
                             saveToGalleryIfVisible(e, out)
                             e.mediaFileSha256?.takeIf { it.isNotEmpty() }
@@ -2359,16 +2385,42 @@ class ChatSession(
     fun deleteForMe(ids: List<String>) {
         if (ids.isEmpty()) return
         scope.launch {
-            db.withTransaction {
-                ids.chunked(500).forEach { chunk ->
-                    db.messageDao().deleteByIds(chunk)
-                    db.receiptDao().deleteFor(chunk)
-                    db.reactionDao().deleteFor(chunk)
-                    db.stickerReactionDao().deleteFor(chunk)
-                }
-            }
+            removeMessagesLocally(ids)
             sweepViewOnceFiles()
         }
+    }
+
+    private suspend fun removeMessagesLocally(ids: List<String>) = db.withTransaction {
+        ids.chunked(500).forEach { chunk ->
+            db.messageDao().deleteByIds(chunk)
+            db.receiptDao().deleteFor(chunk)
+            db.reactionDao().deleteFor(chunk)
+            db.stickerReactionDao().deleteFor(chunk)
+        }
+    }
+
+    private suspend fun applyChatAction(chatJid: String, messageId: String, kind: String, timestamp: Long) {
+        when (kind) {
+            "delete_message" -> removeMessagesLocally(listOf(messageId))
+            "clear_chat" -> removeMessagesLocally(db.messageDao().idsUpTo(chatJid, timestamp))
+            "delete_chat" -> {
+                removeMessagesLocally(db.messageDao().idsUpTo(chatJid, timestamp))
+                if (!db.messageDao().chatExists(chatJid)) db.chatStateDao().clear(chatJid)
+            }
+            "identity_changed" -> {
+                if (!db.messageDao().chatExists(chatJid)) return
+                val name = db.contactDao().getName(chatJid)?.takeIf { it.isNotBlank() } ?: chatJid.substringBefore('@')
+                db.messageDao().insertIgnore(
+                    MessageEntity(
+                        messageId = "identity_${chatJid}_$timestamp", chatJid = chatJid, senderJid = chatJid,
+                        text = appContext.getString(R.string.ui_notice_security_code_changed, name),
+                        timestamp = timestamp, fromMe = false, isRead = true, mediaType = SYSTEM_MESSAGE_TYPE
+                    )
+                )
+            }
+            else -> return
+        }
+        sweepViewOnceFiles()
     }
 
     fun deleteForEveryone(chatJid: String, targets: List<RevokeTarget>) {
@@ -2776,6 +2828,33 @@ class ChatSession(
         }
     }
 
+    private val STICKER_FETCH_PATIENCE_MS = 45_000L
+    private val reuploadAsked: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private fun askPhoneForSticker(sha: ByteArray) {
+        if (sha.size != 32 || !reuploadAsked.add(sha.toHex())) return
+        scope.launch {
+            runCatching { client.requestStickerReupload(sha.toHex()) }
+                .onFailure { Log.w("ChatSession", "sticker re-upload request failed: ${it.message}") }
+        }
+    }
+
+    private fun stickerReuploaded(
+        url: String, directPath: String, mediaKey: ByteArray?, encSha: ByteArray?, sha: ByteArray?, fileLength: Long
+    ) {
+        if (sha == null || sha.isEmpty() || encSha == null || encSha.isEmpty() || directPath.isBlank()) return
+        scope.launch {
+            runCatching {
+                db.stickerDao().refreshLink(sha, url, directPath, mediaKey ?: ByteArray(0), encSha, fileLength)
+                val same = db.stickerDao().findByContent(sha)
+                val ids = same.mapTo(HashSet()) { it.id }
+                _failedStickers.update { it - ids }
+                forgetGoneStickers(ids)
+                same.filter { it.localPath == null || !File(it.localPath).exists() }.forEach(::downloadSticker)
+            }.onFailure { Log.w("ChatSession", "sticker re-upload not applied", it) }
+        }
+    }
+
     private val stickerFetcher = StickerFetcher { link, target ->
         try {
             client.downloadMedia(
@@ -2821,7 +2900,10 @@ class ChatSession(
             // the sticker's own link first, then those of other uploads of the same picture
             val links = (listOf(sticker) + same).map { it.link() } + messages.mapNotNull { it.stickerLink() }
             val fetched = stickerFetcher.fetch(file, sticker.fileSha256, copies, links)
-            if (fetched == StickerFetch.GONE) rememberGoneSticker(sticker.id)
+            if (fetched == StickerFetch.GONE) {
+                rememberGoneSticker(sticker.id)
+                askPhoneForSticker(sticker.fileSha256)
+            }
             if (fetched != StickerFetch.FETCHED) return null
         }
         db.stickerDao().setLocalPath(sticker.id, file.absolutePath)
@@ -2890,7 +2972,12 @@ class ChatSession(
     fun downloadSticker(sticker: StickerEntity) {
         if (!stickerDownloading.add(sticker.id)) return
         _failedStickers.update { it - sticker.id }
+        if (sticker.id in _goneStickers.value) reuploadAsked.remove(sticker.fileSha256.toHex())
         scope.launch {
+            val watchdog = launch {
+                delay(STICKER_FETCH_PATIENCE_MS)
+                if (sticker.id !in _goneStickers.value) _failedStickers.update { it + sticker.id }
+            }
             var path: String? = null
             try {
                 path = ensureStickerFile(sticker)
@@ -2899,8 +2986,13 @@ class ChatSession(
             } catch (e: Exception) {
                 Log.w("ChatSession", "could not fetch the sticker", e)
             } finally {
+                watchdog.cancel()
                 stickerDownloading.remove(sticker.id)
-                if (path == null && sticker.id !in _goneStickers.value) _failedStickers.update { it + sticker.id }
+                if (path == null) {
+                    if (sticker.id !in _goneStickers.value) _failedStickers.update { it + sticker.id }
+                } else {
+                    _failedStickers.update { it - sticker.id }
+                }
             }
         }
     }

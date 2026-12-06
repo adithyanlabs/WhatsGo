@@ -134,14 +134,15 @@ fun EmojiStickerPanel(favorites: List<StickerEntity>, recent: List<StickerEntity
                         }
                         // a gone sticker comes back if a chat has since supplied its file
                         val list = remember(all, goneStickerIds) {
-                            all.filter { it.id !in goneStickerIds || !it.localPath.isNullOrBlank() }
+                            if (shown == StickerPanelSection.FAVORITES) all
+                            else all.filter { it.id !in goneStickerIds || !it.localPath.isNullOrBlank() }
                         }
                         if (list.isEmpty()) EmptyStickers(shown)
                         else LazyVerticalGrid(
                             GridCells.Adaptive(76.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(list, key = { it.id }) { s -> StickerCell(s, s.id in soundStickerIds, s.id in failedStickerIds, panelSound, onSound, onSticker, { showDetails(it, shown) }, onDownload) }
+                            items(list, key = { it.id }) { s -> StickerCell(s, s.id in soundStickerIds, s.id in failedStickerIds, s.id in goneStickerIds, panelSound, onSound, onSticker, { showDetails(it, shown) }, onDownload) }
                         }
                     }
                 }
@@ -197,11 +198,11 @@ private fun EmptyStickers(section: StickerPanelSection) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StickerCell(s: StickerEntity, hasSound: Boolean, failed: Boolean, panelSound: Pair<String, String>?, onSound: (StickerEntity, Boolean) -> Unit, onSticker: (StickerEntity) -> Unit, onDetails: (StickerEntity) -> Unit, onDownload: (StickerEntity) -> Unit) {
+private fun StickerCell(s: StickerEntity, hasSound: Boolean, failed: Boolean, gone: Boolean, panelSound: Pair<String, String>?, onSound: (StickerEntity, Boolean) -> Unit, onSticker: (StickerEntity) -> Unit, onDetails: (StickerEntity) -> Unit, onDownload: (StickerEntity) -> Unit) {
     val check = rememberFileCheck(s.localPath)
     val file = (check as? FileCheck.Present)?.path
-    val unavailable = failed && check == FileCheck.Missing
-    LaunchedEffect(s.id, s.fileSha256.contentHashCode(), check, failed) { if (check == FileCheck.Missing && !failed && s.fileSha256.isNotEmpty()) onDownload(s) }
+    val unavailable = (failed || gone) && check == FileCheck.Missing
+    LaunchedEffect(s.id, s.fileSha256.contentHashCode(), check, failed, gone) { if (check == FileCheck.Missing && !failed && !gone && s.fileSha256.isNotEmpty()) onDownload(s) }
     Box(Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.large).combinedClickable(role = Role.Button, onClickLabel = if (unavailable) stringResource(R.string.sticker_retry) else null, onClick = { if (unavailable) onDownload(s) else onSticker(s) }, onLongClickLabel = stringResource(R.string.sticker_details_title), onLongClick = { onDetails(s) }).padding(4.dp), contentAlignment = Alignment.Center) {
         val soundKey = panelSound?.takeIf { it.first == s.id }?.second ?: "panel:${s.id}"
         if (unavailable) Icon(Icons.Filled.Refresh, stringResource(R.string.sticker_retry), tint = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -220,3 +220,11 @@ func (a *protoEventAdapter) OnMessageReaction(chatJID string, messageID string, 
 func (a *protoEventAdapter) OnStickerReaction(chatJID string, targetID string, reactionID string, reactorJID string, timestamp int64, fromMe bool, url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64, mimetype string, animated bool, width int64, height int64) {
 	a.emit(pb.EventKind_STICKER_REACTION, &pb.StickerReactionEvent{ChatJid: chatJID, TargetId: targetID, ReactionId: reactionID, ReactorJid: reactorJID, Timestamp: timestamp, FromMe: fromMe, Url: url, DirectPath: directPath, MediaKey: mediaKey, FileEncSha256: fileEncSHA256, FileSha256: fileSHA256, FileLength: fileLength, Mimetype: mimetype, Animated: animated, Width: width, Height: height})
 }
+
+func (a *protoEventAdapter) OnChatAction(chatJID string, messageID string, kind string, timestamp int64) {
+	a.emit(pb.EventKind_CHAT_ACTION, &pb.ChatActionEvent{ChatJid: chatJID, MessageId: messageID, Kind: kind, Timestamp: timestamp})
+}
+
+func (a *protoEventAdapter) OnStickerReupload(url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64) {
+	a.emit(pb.EventKind_STICKER_REUPLOAD, &pb.StickerReuploadEvent{Url: url, DirectPath: directPath, MediaKey: mediaKey, FileEncSha256: fileEncSHA256, FileSha256: fileSHA256, FileLength: fileLength})
+}

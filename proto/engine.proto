@@ -55,6 +55,8 @@ enum EventKind {
   MESSAGE_EDITED = 48;
   MESSAGE_REACTION = 49;
   STICKER_REACTION = 50;
+  CHAT_ACTION = 51;
+  STICKER_REUPLOAD = 52;
 }
 
 message MediaRef {
@@ -445,4 +447,20 @@ message StickerReactionEvent {
   bool animated = 14;
   int64 width = 15;
   int64 height = 16;
+}
+
+message ChatActionEvent {
+  string chat_jid = 1;
+  string message_id = 2;
+  string kind = 3;
+  int64 timestamp = 4;
+}
+
+message StickerReuploadEvent {
+  string url = 1;
+  string direct_path = 2;
+  bytes media_key = 3;
+  bytes file_enc_sha256 = 4;
+  bytes file_sha256 = 5;
+  int64 file_length = 6;
 }

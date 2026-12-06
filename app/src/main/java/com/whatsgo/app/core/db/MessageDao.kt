@@ -298,6 +298,15 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
     @Query("UPDATE messages SET isDeleted = 1, deletedAt = :deletedAt, isPinned = 0 WHERE messageId = :id")
     suspend fun markDeleted(id: String, deletedAt: Long)
 
+    @Query("SELECT messageId FROM messages WHERE chatJid = :chatJid AND timestamp <= :timestamp AND messageId NOT LIKE 'local\\_%' ESCAPE '\\'")
+    suspend fun idsUpTo(chatJid: String, timestamp: Long): List<String>
+
+    @Query("UPDATE messages SET mediaDirectPath = :directPath WHERE messageId = :messageId")
+    suspend fun setDirectPath(messageId: String, directPath: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE chatJid = :chatJid)")
+    suspend fun chatExists(chatJid: String): Boolean
+
     @Query("DELETE FROM messages WHERE messageId IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
 

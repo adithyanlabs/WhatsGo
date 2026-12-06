@@ -77,9 +77,12 @@ type loginCallback interface {
 	OnMessageEdited(chatJID string, messageID string, senderJID string, fromMe bool, text string, timestamp int64)
 	OnMessageReaction(chatJID string, messageID string, reactorJID string, fromMe bool, emoji string, timestamp int64)
 	OnStickerReaction(chatJID string, targetID string, reactionID string, reactorJID string, timestamp int64, fromMe bool, url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64, mimetype string, animated bool, width int64, height int64)
+	OnChatAction(chatJID string, messageID string, kind string, timestamp int64)
+	OnStickerReupload(url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64)
 }
 
 type Client struct {
+	mediaRetries       sync.Map
 	inner              *wa.Client
 	container          *sqlstore.Container
 	mediaDir           string

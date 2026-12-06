@@ -589,6 +589,7 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="ui_group_name">Group name</string>
     <string name="ui_x_of_y_characters">%1$d of %2$d characters</string>
     <string name="ui_group_info_unavailable">Couldn\'t load this group. Check your connection and open it again.</string>
+    <string name="ui_notice_security_code_changed">Your security code with %1$s changed</string>
     <string name="ui_not_in_group">You\'re no longer a member of this group.</string>
     <string name="ui_created_on_x">Created %1$s</string>
     <string name="ui_created_by_x_on_y">Created by %1$s · %2$s</string>
