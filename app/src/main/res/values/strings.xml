@@ -730,6 +730,11 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="attachment_gallery_empty">No photos or videos are available.</string>
     <string name="attachment_audio_empty">No audio files are available.</string>
     <string name="attachment_allow_access">Allow access</string>
+    <string name="attachment_filter_recents">Recents</string>
+    <string name="attachment_filter_folders">Folders</string>
+    <string name="attachment_filter_empty">Nothing here yet.</string>
+    <string name="attachment_loading_library">Loading your media</string>
+    <string name="attachment_choose_filter">Choose what to show</string>
     <string name="attachment_manage_access">Manage gallery access</string>
     <string name="attachment_open_settings">Open app settings</string>
     <string name="attachment_open_photo_picker">Open system photo picker</string>
@@ -751,6 +756,8 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="attachment_review_selection">Review (%1$d)</string>
     <string name="attachment_crop">Crop</string>
     <string name="attachment_draw">Draw</string>
+    <string name="attachment_select">Select</string>
+    <string name="attachment_select_count">Select (%1$d)</string>
     <string name="attachment_text">Add text</string>
     <string name="attachment_sticker">Add sticker</string>
     <string name="attachment_undo_mark">Undo last mark</string>

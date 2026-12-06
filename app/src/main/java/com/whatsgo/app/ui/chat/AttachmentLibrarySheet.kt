@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.whatsgo.app.ui.chat
 
 import android.content.Intent
@@ -7,7 +9,17 @@ import android.text.format.DateUtils
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.whatsgo.app.ui.theme.Corner
+import com.whatsgo.app.ui.theme.effectsDefault
+import com.whatsgo.app.ui.theme.effectsFast
+import com.whatsgo.app.ui.theme.spatialDefault
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -17,7 +29,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.background
+import kotlinx.coroutines.delay
+import java.text.NumberFormat
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.shape.CircleShape
@@ -66,6 +93,8 @@ internal fun AttachmentLibrarySheet(
     var previewUri by rememberSaveable(library) { mutableStateOf<String?>(null) }
     var selected by rememberSaveable(library) { mutableStateOf<List<String>>(emptyList()) }
     var query by rememberSaveable(library) { mutableStateOf("") }
+    // "" is recents; otherwise "camera", "videos" or "folder:<name>"
+    var filter by rememberSaveable(library) { mutableStateOf(FILTER_RECENTS) }
 
     fun refresh() {
         access = library.access(context)
@@ -112,24 +141,39 @@ internal fun AttachmentLibrarySheet(
     }
 
     val entries = result?.getOrNull().orEmpty().filter { kinds == null || it.kind in kinds }
-    val shown = if (library != AttachmentLibrary.AUDIO || query.isBlank()) entries
-    else entries.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    val shown = when {
+        library == AttachmentLibrary.AUDIO && query.isNotBlank() ->
+            entries.filter { it.name.contains(query.trim(), ignoreCase = true) }
+        library == AttachmentLibrary.GALLERY -> entries.filter { matchesFilter(it, filter) }
+        else -> entries
+    }
     AppBottomSheet(onDismiss = onDismiss) {
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding().padding(horizontal = 16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    if (library == AttachmentLibrary.GALLERY && access.granted && entries.isNotEmpty()) {
+                        GalleryFilterMenu(entries, filter, onFilter = { filter = it })
+                    } else Text(
                         stringResource(library.title),
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleLarge
                     )
-                    if (selected.isNotEmpty()) Text(
-                        stringResource(R.string.attachment_selected_count, selected.size, selectionLimit),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    AnimatedVisibility(
+                        visible = selected.isNotEmpty(),
+                        enter = expandVertically(spatialDefault()) + fadeIn(effectsDefault()),
+                        exit = shrinkVertically(effectsFast()) + fadeOut(effectsFast())
+                    ) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Text(
+                                stringResource(R.string.attachment_selected_count, selected.size.coerceAtLeast(1), selectionLimit),
+                                Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                 }
                 IconButton(onClick = onOpenSystemPicker, enabled = !requesting) {
                     Icon(Icons.Filled.FolderOpen, stringResource(library.systemPickerLabel))
@@ -142,7 +186,7 @@ internal fun AttachmentLibrarySheet(
             if (access.limited) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    shape = MaterialTheme.shapes.large,
+                    shape = RoundedCornerShape(Corner.ExtraLarge),
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Row(
@@ -173,7 +217,7 @@ internal fun AttachmentLibrarySheet(
             val body = Modifier.weight(1f).fillMaxWidth()
             when {
                 requesting || (!access.granted && !requested) || (access.granted && result == null) -> {
-                    Box(body, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    LibraryLoading(body)
                 }
                 !access.granted -> {
                     val canRequestAgain = activity != null && permissions.any {
@@ -195,7 +239,10 @@ internal fun AttachmentLibrarySheet(
                     library.emptyMessage, body,
                     pickerLabel = library.systemPickerLabel, onPicker = onOpenSystemPicker
                 )
-                shown.isEmpty() -> LibraryMessage(R.string.attachment_no_audio_match, body)
+                shown.isEmpty() -> LibraryMessage(
+                    if (library == AttachmentLibrary.GALLERY) R.string.attachment_filter_empty else R.string.attachment_no_audio_match,
+                    body
+                )
                 library == AttachmentLibrary.GALLERY -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(104.dp),
                     modifier = body,
@@ -214,6 +261,7 @@ internal fun AttachmentLibrarySheet(
                             knownIsVideo = item.kind == LibraryMediaKind.VIDEO,
                             durationMillis = item.durationMillis,
                             enabled = checked || selected.size < selectionLimit,
+                            modifier = Modifier.animateItem(placementSpec = spatialDefault()),
                             onPreview = { previewUri = id },
                             onCheckedChange = { select ->
                                 if (select && selected.size < selectionLimit && id !in selected) {
@@ -258,10 +306,13 @@ internal fun AttachmentLibrarySheet(
                 }
                 Button(
                     onClick = { onConfirm(selected.map(Uri::parse)) },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp)
                 ) {
                     Text(
-                        stringResource(R.string.attachment_review_selection, selected.size)
+                        // one pick, as for a profile photo, is just "Select"
+                        if (selectionLimit == 1) stringResource(R.string.attachment_select)
+                        else stringResource(R.string.attachment_select_count, selected.size)
                     )
                 }
             }
@@ -384,5 +435,138 @@ private fun AudioLibraryRow(audio: LibraryMedia, playing: Boolean, onPlay: () ->
             Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+private const val FILTER_RECENTS = ""
+private const val FILTER_CAMERA = "camera"
+private const val FILTER_VIDEOS = "videos"
+private const val FILTER_FOLDER = "folder:"
+
+/** The folder camera photos and videos are saved in. */
+private const val CAMERA_FOLDER = "Camera"
+
+private fun matchesFilter(item: LibraryMedia, filter: String): Boolean = when {
+    filter == FILTER_VIDEOS -> item.kind == LibraryMediaKind.VIDEO
+    filter == FILTER_CAMERA -> item.folder.equals(CAMERA_FOLDER, ignoreCase = true)
+    filter.startsWith(FILTER_FOLDER) -> item.folder == filter.removePrefix(FILTER_FOLDER)
+    else -> true
+}
+
+/** A wait for the library: nothing for a moment, so a quick read doesn't flash, then the shape loader. */
+@Composable
+private fun LibraryLoading(modifier: Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LOADER_DELAY_MS)
+        shown = true
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        AnimatedVisibility(shown, enter = fadeIn(effectsDefault()) + scaleIn(spatialDefault(), initialScale = 0.8f)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                ContainedLoadingIndicator(Modifier.size(64.dp))
+                Text(
+                    stringResource(R.string.attachment_loading_library),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private const val LOADER_DELAY_MS = 250L
+
+/** One way to narrow the gallery, as the menu lists it. */
+private class GalleryFilterOption(val key: String, val label: String, val icon: ImageVector, val count: Int)
+
+/**
+ * The gallery's title is a menu button: it names what is shown, and opens a grouped menu of
+ * recents, camera and videos, then each folder. An option with nothing in it is left out.
+ */
+@Composable
+private fun GalleryFilterMenu(entries: List<LibraryMedia>, filter: String, onFilter: (String) -> Unit) {
+    val recents = stringResource(R.string.attachment_filter_recents)
+    val camera = stringResource(R.string.ui_camera)
+    val videos = stringResource(R.string.ui_videos)
+    val main = remember(entries, recents, camera, videos) {
+        listOfNotNull(
+            GalleryFilterOption(FILTER_RECENTS, recents, Icons.Filled.Schedule, entries.size),
+            entries.count { it.folder.equals(CAMERA_FOLDER, ignoreCase = true) }.takeIf { it > 0 }
+                ?.let { GalleryFilterOption(FILTER_CAMERA, camera, Icons.Filled.CameraAlt, it) },
+            entries.count { it.kind == LibraryMediaKind.VIDEO }.takeIf { it > 0 }
+                ?.let { GalleryFilterOption(FILTER_VIDEOS, videos, Icons.Filled.Videocam, it) }
+        )
+    }
+    val folders = remember(entries) {
+        entries.filter { it.folder.isNotBlank() }.groupingBy { it.folder }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .map { (name, count) -> GalleryFilterOption(FILTER_FOLDER + name, name, Icons.Filled.Folder, count) }
+    }
+    val current = (main + folders).firstOrNull { it.key == filter } ?: main.first()
+    var open by remember { mutableStateOf(false) }
+    val arrow by animateFloatAsState(if (open) 180f else 0f, spatialDefault(), label = "filter arrow")
+    val choose = stringResource(R.string.attachment_choose_filter)
+
+    Box {
+        FilledTonalButton(
+            onClick = { open = true },
+            shapes = ButtonDefaults.shapes(),
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            modifier = Modifier.semantics { heading(); onClick(choose) { open = true; true } }
+        ) {
+            Icon(current.icon, null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(current.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.rotate(arrow))
+        }
+        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            val groups = if (folders.size > 1) 2 else 1
+            FilterGroup(main, 0, groups, filter) { open = false; onFilter(it) }
+            if (folders.size > 1) {
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+                MenuDefaults.DropdownMenuGroupLabel { Text(stringResource(R.string.attachment_filter_folders)) }
+                FilterGroup(folders, 1, groups, filter) { open = false; onFilter(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterGroup(options: List<GalleryFilterOption>, index: Int, count: Int, filter: String, onPick: (String) -> Unit) {
+    DropdownMenuGroup(shapes = MenuDefaults.groupShape(index, count)) {
+        val cs = MaterialTheme.colorScheme
+        options.forEachIndexed { i, option ->
+            val selected = option.key == filter
+            // the chosen option is a filled pill with a check; the rest keep their grouped corners
+            val shape = when {
+                selected -> MenuDefaults.selectedItemShape
+                options.size == 1 -> MenuDefaults.standaloneItemShape
+                i == 0 -> MenuDefaults.leadingItemShape
+                i == options.lastIndex -> MenuDefaults.trailingItemShape
+                else -> MenuDefaults.middleItemShape
+            }
+            val content = if (selected) cs.onTertiaryContainer else cs.onSurface
+            DropdownMenuItem(
+                onClick = { onPick(option.key) },
+                text = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                shape = shape,
+                modifier = (if (selected) Modifier.background(cs.tertiaryContainer, shape) else Modifier)
+                    .semantics { this.selected = selected },
+                leadingIcon = { Icon(if (selected) Icons.Filled.Check else option.icon, null) },
+                trailingContent = {
+                    Text(
+                        NumberFormat.getIntegerInstance().format(option.count),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                },
+                colors = MenuDefaults.itemColors(
+                    textColor = content, leadingIconColor = content, trailingIconColor = content
+                )
+            )
+        }
     }
 }
