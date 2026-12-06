@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.home
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.ui.geometry.Offset
 import com.whatsgo.app.di.appContainer
@@ -353,6 +354,9 @@ fun ChatAppRoot(
                                 modifier = Modifier.fillMaxSize()
                             ) { page ->
                                 val dest = BottomDest.entries[page]
+                                // the filter tabs slide away as the list scrolls
+                                val tabsCollapse = remember { TabsCollapseState() }
+                                LaunchedEffect(currentTab, dest) { tabsCollapse.reset() }
                                 val overWallpaper = homeWallpaper != null &&
                                     (wallpaperOnAllTabs || dest == BottomDest.CHATS)
                                 val chromeColor = if (overWallpaper) Color.Transparent
@@ -415,15 +419,17 @@ fun ChatAppRoot(
                                                 containerColor = chromeColor
                                             )
                                             HistorySyncCard(historyProgress)
-                                            ChatTopTabs(
-                                                selected = currentTab,
-                                                containerColor = chromeColor,
-                                                onSelect = { tab ->
-                                                    coroutineScope.launch {
-                                                        pagerState.scrollToPage(tabs.indexOf(tab))
+                                            Box(Modifier.collapsingTabs(tabsCollapse)) {
+                                                ChatTopTabs(
+                                                    selected = currentTab,
+                                                    containerColor = chromeColor,
+                                                    onSelect = { tab ->
+                                                        coroutineScope.launch {
+                                                            pagerState.scrollToPage(tabs.indexOf(tab))
+                                                        }
                                                     }
-                                                }
-                                            )
+                                                )
+                                            }
                                         }
 
                                         dest == BottomDest.UPDATES -> UpdatesTopBar(
@@ -449,7 +455,7 @@ fun ChatAppRoot(
                                         }
                                     }
 
-                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(tabsCollapse.connection)) {
                                         when (dest) {
                                             BottomDest.CHATS -> HorizontalPager(
                                                 state = pagerState,

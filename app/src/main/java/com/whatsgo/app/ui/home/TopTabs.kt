@@ -7,6 +7,15 @@ import com.whatsgo.app.ui.theme.spatialDefault
 import com.whatsgo.app.ui.theme.effectsDefault
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.mutableStateOf
@@ -190,3 +199,40 @@ internal fun filledWidths(natural: List<Int>, available: Int): List<Int> {
     // the pixels that do not divide evenly go one each to the first ones
     return natural.mapIndexed { i, width -> width + spare / natural.size + if (i < spare % natural.size) 1 else 0 }
 }
+
+/**
+ * How far the filter tabs have slid up out of view as the chat list scrolls under them: 0 while
+ * shown, down to minus their height when hidden. Scrolling the list down hides them as the finger
+ * moves; scrolling back up brings them straight back, before the list itself moves.
+ */
+@Stable
+class TabsCollapseState {
+    var offsetPx by mutableFloatStateOf(0f)
+        private set
+    internal var heightPx = 0f
+
+    val connection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (heightPx <= 0f || available.y == 0f) return Offset.Zero
+            val next = (offsetPx + available.y).coerceIn(-heightPx, 0f)
+            val used = next - offsetPx
+            offsetPx = next
+            return Offset(0f, used)
+        }
+    }
+
+    /** Shows the tabs again, for a list that starts from its top. */
+    fun reset() { offsetPx = 0f }
+}
+
+/** Lays the tabs out as tall as they are left visible, sliding up and fading as they hide. */
+fun Modifier.collapsingTabs(state: TabsCollapseState): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    state.heightPx = placeable.height.toFloat()
+    val offset = state.offsetPx.roundToInt().coerceIn(-placeable.height, 0)
+    val visible = placeable.height + offset
+    val shown = if (placeable.height > 0) visible / placeable.height.toFloat() else 1f
+    layout(placeable.width, visible) {
+        placeable.placeRelativeWithLayer(0, offset) { alpha = shown }
+    }
+}.clipToBounds()
