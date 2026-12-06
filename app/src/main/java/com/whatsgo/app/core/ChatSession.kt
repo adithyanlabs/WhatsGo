@@ -816,10 +816,6 @@ class ChatSession(
     init {
 
         scope.launch { loadGoneStickers() }
-        scope.launch {
-            runCatching { db.messageDao().deviceAddressedChats().takeIf { it.isNotEmpty() }?.let(::deleteChats) }
-                .onFailure { Log.w("ChatSession", "chats with a device address not removed", it) }
-        }
         scope.launch { runCatching { db.messageDao().failStaleSending() } }
         scope.launch {
             viewOnceSavedDir.listFiles()?.filter { it.name.endsWith(VIEW_ONCE_PARTIAL_SUFFIX) }?.forEach { it.delete() }
