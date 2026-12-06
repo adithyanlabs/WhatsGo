@@ -214,6 +214,9 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
               WHERE status = 'sending' AND fromMe = 1""")
     suspend fun failStaleSending()
 
+    @Query("""DELETE FROM messages WHERE mediaType = 'system' AND messageId LIKE 'identity\_%' ESCAPE '\'""")
+    suspend fun removeSecurityCodeNotices()
+
     @Query("""
     SELECT messageId, senderJid FROM messages
     WHERE chatJid = :chatJid AND fromMe = 0 AND isRead = 0

@@ -116,10 +116,6 @@ func (c *Client) processEvent(evt interface{}) {
 		if !e.FromFullSync {
 			c.cb.OnChatAction(c.normJID(e.JID).String(), "", "clear_chat", e.Timestamp.Unix())
 		}
-	case *events.IdentityChange:
-		if !e.Implicit && e.JID.Server != types.GroupServer {
-			c.cb.OnChatAction(c.normJID(e.JID).String(), "", "identity_changed", e.Timestamp.Unix())
-		}
 	case *events.StickerReupload:
 		for _, r := range e.Results {
 			sticker := r.GetStickerMessage()

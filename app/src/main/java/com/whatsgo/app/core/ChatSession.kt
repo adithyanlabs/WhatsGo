@@ -843,6 +843,7 @@ class ChatSession(
 
         scope.launch { loadGoneStickers() }
         scope.launch { runCatching { db.messageDao().failStaleSending() } }
+        scope.launch { runCatching { db.messageDao().removeSecurityCodeNotices() } }
         scope.launch {
             viewOnceSavedDir.listFiles()?.filter { it.name.endsWith(VIEW_ONCE_PARTIAL_SUFFIX) }?.forEach { it.delete() }
             // turning the setting on also saves what arrived while it was off
@@ -2442,17 +2443,6 @@ class ChatSession(
             "delete_chat" -> {
                 removeMessagesLocally(db.messageDao().idsUpTo(chatJid, timestamp))
                 if (!db.messageDao().chatExists(chatJid)) db.chatStateDao().clear(chatJid)
-            }
-            "identity_changed" -> {
-                if (!db.messageDao().chatExists(chatJid)) return
-                val name = db.contactDao().getName(chatJid)?.takeIf { it.isNotBlank() } ?: chatJid.substringBefore('@')
-                db.messageDao().insertIgnore(
-                    MessageEntity(
-                        messageId = "identity_${chatJid}_$timestamp", chatJid = chatJid, senderJid = chatJid,
-                        text = appContext.getString(R.string.ui_notice_security_code_changed, name),
-                        timestamp = timestamp, fromMe = false, isRead = true, mediaType = SYSTEM_MESSAGE_TYPE
-                    )
-                )
             }
             else -> return
         }
