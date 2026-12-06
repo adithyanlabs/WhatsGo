@@ -691,6 +691,7 @@ fun ConversationScreen(
                 MessageList(
                     messages = visibleMessages,
                     observePlayedCount = viewModel::observePlayedCount,
+                    showPlayedByMe = viewModel.showPlayedByMe.collectAsStateWithLifecycle().value,
                     listState = listState,
                     onReplySwipe = viewModel::setReplyingTo,
                     showSenderNames = isGroup,

@@ -44,6 +44,9 @@ import com.whatsgo.app.ui.components.ConfirmDialog
 import com.whatsgo.app.ui.components.PersonPhotoContent
 import com.whatsgo.app.ui.components.PhotoViewerDialog
 import com.whatsgo.app.ui.components.SquareCropDialog
+import com.whatsgo.app.ui.chat.AttachmentLibrary
+import com.whatsgo.app.ui.chat.AttachmentLibrarySheet
+import com.whatsgo.app.ui.chat.LibraryMediaKind
 import com.whatsgo.app.ui.home.ChatItem
 import com.whatsgo.app.ui.home.ProfileAction
 import com.whatsgo.app.ui.home.ProfileActionTile
@@ -107,14 +110,35 @@ fun GroupInfoScreen(
     var cropPath by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
+    // the photo is copied first, then cropped square: a group photo has no free crop
+    fun useUri(uri: android.net.Uri) {
+        scope.launch {
             val path = withContext(Dispatchers.IO) { copyUriToCacheFile(context, uri, "jpg") }
             if (path != null) cropPath = path
             else Toast.makeText(context, resources.getString(R.string.ui_couldn_t_use_that_photo), Toast.LENGTH_SHORT).show()
         }
     }
-    val pickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    // the app's own gallery first; Android's picker stays one tap away inside it
+    val systemPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) useUri(uri)
+    }
+    var showLibrary by rememberSaveable { mutableStateOf(false) }
+    val pickPhoto = { showLibrary = true }
+
+    if (showLibrary) AttachmentLibrarySheet(
+        library = AttachmentLibrary.GALLERY,
+        kinds = setOf(LibraryMediaKind.PHOTO),
+        selectionLimit = 1,
+        onDismiss = { showLibrary = false },
+        onOpenSystemPicker = {
+            showLibrary = false
+            systemPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+        onConfirm = { uris ->
+            showLibrary = false
+            uris.firstOrNull()?.let(::useUri)
+        }
+    )
 
     fun confirmRemovePhoto() {
         confirmation = Confirmation(

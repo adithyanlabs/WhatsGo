@@ -795,7 +795,7 @@ class ChatSession(
         prepareQuote = ::prepareQuote
     )
     private val client: Client = gateway.client
-    private val messageRepository = MessageRepository(db, gateway, ::keepSentViewOnce)
+    private val messageRepository = MessageRepository(db, gateway, ::keepSentViewOnce) { chat, quoted -> replied(chat, quoted) }
     private val statusRepository = StatusRepository(db, appContext.filesDir)
     private val contactRepository = ContactRepository(db)
 
@@ -1956,6 +1956,7 @@ class ChatSession(
                 db.messageDao().reconcileMessageId(tempId, realId, ts)
                 db.messageDao().advanceStatus(realId, "sent")
                 client.takeSentMedia(realId) // forwarded messages cannot be edited
+                db.messageDao().getById(realId)?.let { replied(it.chatJid, it.quotedId) }
             }
         } catch (e: Exception) {
             if (cancelledUploads.remove(tempId)) {
@@ -2402,6 +2403,7 @@ class ChatSession(
         else dao.upsert(ReactionEntity(messageId, OWN_REACTOR, emoji, nowSec()))
         try {
             client.sendReaction(message.chatJid, if (message.fromMe) "" else message.senderJid, messageId, emoji)
+            if (emoji.isNotEmpty()) replied(message.chatJid)
             true
         } catch (e: Exception) {
             Log.w("ChatSession", "reaction failed", e)
@@ -2434,6 +2436,7 @@ class ChatSession(
             dao.upsert(StickerReactionEntity(reactionId, messageId, OWN_REACTOR, sticker.id,
                 parts.getOrNull(1)?.toLongOrNull() ?: nowSec(), sticker.soundRef))
             db.stickerDao().touch(sticker.id, System.currentTimeMillis())
+            replied(message.chatJid)
             StickerReactResult.SENT
         } catch (e: CancellationException) {
             throw e
@@ -2470,6 +2473,7 @@ class ChatSession(
         else dao.upsert(ReactionEntity(status.id, OWN_REACTOR, emoji, nowSec()))
         try {
             client.sendStatusReaction(status.senderJid, status.id, emoji)
+            if (emoji.isNotEmpty()) replied(status.senderJid.replace(Regex(":\\d+@"), "@"))
             true
         } catch (e: Exception) {
             Log.w("ChatSession", "status reaction failed", e)
@@ -2511,6 +2515,7 @@ class ChatSession(
                 db.messageDao().reconcileMessageId(tempId, realId, ts)
                 db.messageDao().advanceStatus(realId, "sent")
             }
+            replied(chat)
             true
         } catch (e: Exception) {
             Log.w("ChatSession", "status reply failed", e)
@@ -2630,6 +2635,7 @@ class ChatSession(
                 db.messageDao().reconcileMessageId(tempId, realId, ts)
                 db.messageDao().advanceStatus(realId, "sent")
             }
+            replied(target)
         } catch (e: Exception) {
             db.messageDao().setStatus(tempId, "failed")
             _events.tryEmit(LoginEvent.Error(e.message ?: "forward_failed"))
@@ -2733,6 +2739,7 @@ class ChatSession(
                 db.messageDao().reconcileMessageId(tempId, realId, ts)
                 db.messageDao().advanceStatus(realId, "sent")
             }
+            replied(target)
         } catch (e: Exception) {
             db.messageDao().setStatus(tempId, "failed")
             _events.tryEmit(LoginEvent.Error(e.message ?: "forward_failed"))
@@ -2933,6 +2940,7 @@ class ChatSession(
                     db.messageDao().advanceStatus(realId, "sent")
                 }
                 db.stickerDao().touch(sticker.id, System.currentTimeMillis())
+                replied(chatJid, quote?.id)
             } catch (e: Exception) {
                 db.messageDao().setStatus(tempId, "failed")
                 _events.tryEmit(LoginEvent.Error(e.message ?: "send_sticker_failed"))
@@ -3184,6 +3192,57 @@ class ChatSession(
             true
         } catch (e: Exception) {
             Log.w("ChatSession", "sending status receipts failed: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * Something of yours went out to [chatJid]. This is what sends the read receipts held back
+     * there when they are to follow a reply; opening the chat never does.
+     */
+    private fun replied(chatJid: String, quotedId: String? = null) {
+        scope.launch {
+            if (settingsRepo.getBoolean(RECEIPTS_ON_REPLY_KEY, false)) sendPendingChatReceipts(chatJid)
+            // replying to a voice note is what tells its sender that it was played, when that was held back
+            if (quotedId != null) sendPendingPlayed(chatJid, quotedId)
+        }
+    }
+
+    /**
+     * A voice note you received has started playing. It is marked played here, which the voice
+     * bubble shows; its sender is told now, or when you reply to it if played receipts are off.
+     */
+    suspend fun voicePlayed(messageId: String) = withContext(Dispatchers.IO) {
+        val message = db.messageDao().getById(messageId) ?: return@withContext
+        if (message.fromMe || message.mediaType != "voice" || message.chatJid.endsWith("@newsletter")) return@withContext
+        val before = db.receiptDao().forMessage(messageId).any { it.jid == OPENED_BY_ME && it.playedAt > 0 }
+        markOpenedByMe(messageId)
+        if (settingsRepo.getBoolean(PLAYED_RECEIPTS_KEY, true)) {
+            // told once; and anything held back earlier in this chat goes out with it
+            if (!before) markPlayedOnServer(message.chatJid, listOf(messageId), message.senderJid)
+            sendPendingPlayed(message.chatJid, null)
+        } else if (!before) {
+            pendingReceipts.add(playedScope(message.chatJid), listOf(PendingReceipts.Entry(messageId, message.senderJid)))
+        }
+    }
+
+    /** Tells the senders of the voice notes in [chatJid] played while played receipts were off: only [only], or all. */
+    private suspend fun sendPendingPlayed(chatJid: String, only: String?) {
+        val scopeKey = playedScope(chatJid)
+        pendingReceipts.entries(scopeKey).filter { only == null || it.id == only }
+            .groupBy { it.sender }.forEach { (sender, list) ->
+                if (markPlayedOnServer(chatJid, list.map { it.id }, sender)) {
+                    pendingReceipts.remove(scopeKey, list.mapTo(HashSet()) { it.id })
+                }
+            }
+    }
+
+    private fun markPlayedOnServer(chatJid: String, messageIds: List<String>, senderJid: String): Boolean {
+        return try {
+            client.markPlayed(chatJid, messageIds.joinToString(","), senderJid)
+            true
+        } catch (e: Exception) {
+            Log.w("ChatSession", "markPlayed failed for $chatJid: ${e.message}")
             false
         }
     }

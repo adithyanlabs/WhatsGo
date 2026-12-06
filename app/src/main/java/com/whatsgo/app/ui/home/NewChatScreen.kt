@@ -65,6 +65,7 @@ fun NewChatScreen(
     lookUpNumber: suspend (String) -> String?,
     onBack: () -> Unit,
     onOpenChat: (jid: String, name: String, avatarPath: String?) -> Unit,
+    onAvatarClick: (ChatItem) -> Unit = {},
     avatars: Map<String, String> = emptyMap(),
     onAvatarNeeded: (String) -> Unit = {},
     wallpaperUri: String? = null,
@@ -203,7 +204,10 @@ fun NewChatScreen(
                                 photo = photo,
                                 first = index == 0,
                                 last = index == shown.lastIndex,
-                                onClick = { onOpenChat(contact.jid, contact.name, photo) }
+                                onClick = { onOpenChat(contact.jid, contact.name, photo) },
+                                onAvatarClick = {
+                                    onAvatarClick(ChatItem(id = contact.jid, name = contact.name, lastMessage = "", avatarPath = photo))
+                                }
                             )
                         }
                     }
@@ -283,7 +287,10 @@ private fun PhoneNumberCard(
 }
 
 @Composable
-private fun ContactRow(contact: NewChatContact, photo: String?, first: Boolean, last: Boolean, onClick: () -> Unit) {
+private fun ContactRow(
+    contact: NewChatContact, photo: String?, first: Boolean, last: Boolean,
+    onClick: () -> Unit, onAvatarClick: () -> Unit
+) {
     val context = LocalContext.current
     val top = if (first) 20.dp else 4.dp
     val bottom = if (last) 20.dp else 4.dp
@@ -297,7 +304,16 @@ private fun ContactRow(contact: NewChatContact, photo: String?, first: Boolean, 
             headlineContent = { Text(contact.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = { Text(phone, maxLines = 1) },
             leadingContent = {
-                Avatar(image = photo, size = 44.dp, fallback = AvatarFallback.Initial(contact.name))
+                Avatar(
+                    image = photo, size = 44.dp, fallback = AvatarFallback.Initial(contact.name),
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClickLabel = stringResource(R.string.ui_view_x_profile, contact.name),
+                        onClick = onAvatarClick
+                    )
+                )
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.clickable(onClick = onClick)

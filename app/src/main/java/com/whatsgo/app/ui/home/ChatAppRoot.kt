@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.home
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.ui.geometry.Offset
 import com.whatsgo.app.di.appContainer
@@ -177,8 +178,13 @@ fun ChatAppRoot(
 
         val channelChats by chatListViewModel.channels.collectAsStateWithLifecycle()
         val channelsLoaded by chatListViewModel.channelsLoaded.collectAsStateWithLifecycle()
+        var contactCardName by rememberSaveable { mutableStateOf<String?>(null) }
         fun findChat(id: String?): ChatItem? =
-            id?.let { key -> chats.firstOrNull { it.id == key } ?: archivedChats.firstOrNull { it.id == key } ?: channelChats.firstOrNull { it.id == key } }
+            id?.let { key ->
+                chats.firstOrNull { it.id == key } ?: archivedChats.firstOrNull { it.id == key }
+                    ?: channelChats.firstOrNull { it.id == key }
+                    ?: contactCardName?.let { ChatItem(id = key, name = it, lastMessage = "", avatarPath = contactAvatars[key]) }
+            }
         val profileCardChat = findChat(profileCardChatId)
         val infoChat = findChat(infoChatId)
         val photoViewerChat = findChat(photoViewerChatId)
@@ -353,6 +359,9 @@ fun ChatAppRoot(
                                 modifier = Modifier.fillMaxSize()
                             ) { page ->
                                 val dest = BottomDest.entries[page]
+                                // the filter tabs slide away as the list scrolls
+                                val tabsCollapse = remember { TabsCollapseState() }
+                                LaunchedEffect(currentTab, dest) { tabsCollapse.reset() }
                                 val overWallpaper = homeWallpaper != null &&
                                     (wallpaperOnAllTabs || dest == BottomDest.CHATS)
                                 val chromeColor = if (overWallpaper) Color.Transparent
@@ -415,15 +424,17 @@ fun ChatAppRoot(
                                                 containerColor = chromeColor
                                             )
                                             HistorySyncCard(historyProgress)
-                                            ChatTopTabs(
-                                                selected = currentTab,
-                                                containerColor = chromeColor,
-                                                onSelect = { tab ->
-                                                    coroutineScope.launch {
-                                                        pagerState.scrollToPage(tabs.indexOf(tab))
+                                            Box(Modifier.collapsingTabs(tabsCollapse)) {
+                                                ChatTopTabs(
+                                                    selected = currentTab,
+                                                    containerColor = chromeColor,
+                                                    onSelect = { tab ->
+                                                        coroutineScope.launch {
+                                                            pagerState.scrollToPage(tabs.indexOf(tab))
+                                                        }
                                                     }
-                                                }
-                                            )
+                                                )
+                                            }
                                         }
 
                                         dest == BottomDest.UPDATES -> UpdatesTopBar(
@@ -449,7 +460,7 @@ fun ChatAppRoot(
                                         }
                                     }
 
-                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(tabsCollapse.connection)) {
                                         when (dest) {
                                             BottomDest.CHATS -> HorizontalPager(
                                                 state = pagerState,
@@ -672,6 +683,7 @@ fun ChatAppRoot(
                     wallpaperDim = themeSettings.homeWallpaperDim,
                     lookUpNumber = chatListViewModel::lookUpPhoneNumber,
                     onBack = { showNewChat = false },
+                    onAvatarClick = { contact -> contactCardName = contact.name; profileCardChatId = contact.id },
                     onOpenChat = { jid, name, avatar ->
                         showNewChat = false
                         onOpenChat(jid, name, avatar, false)
@@ -705,7 +717,7 @@ fun ChatAppRoot(
             ProfileCardOverlay(
                 chat = profileCardChat,
                 onDismiss = { profileCardChatId = null },
-                onChat = { c -> profileCardChatId = null; openChat(c) },
+                onChat = { c -> profileCardChatId = null; showNewChat = false; openChat(c) },
                 onInfo = { c -> profileCardChatId = null; infoChatId = c.id },
                 onOpenPhoto = { c -> profileCardChatId = null; photoViewerChatId = c.id }
             )

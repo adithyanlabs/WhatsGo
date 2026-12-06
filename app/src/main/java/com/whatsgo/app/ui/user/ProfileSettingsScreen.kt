@@ -4,6 +4,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 
 import com.whatsgo.app.ui.components.LocalPhotoViewer
 import com.whatsgo.app.ui.chat.ViewerAction
+import com.whatsgo.app.ui.chat.AttachmentLibrary
+import com.whatsgo.app.ui.chat.AttachmentLibrarySheet
+import com.whatsgo.app.ui.chat.LibraryMediaKind
 import androidx.compose.material.icons.filled.CameraAlt
 
 import com.whatsgo.app.R
@@ -31,7 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.whatsgo.app.ui.user.components.*
 import com.whatsgo.app.ui.components.PersonPhotoContent
 import com.whatsgo.app.ui.components.PhotoViewerDialog
-import com.whatsgo.app.ui.components.SquareCropDialog
+import com.whatsgo.app.ui.components.ProfilePhotoEditor
+import com.whatsgo.app.ui.components.ProfilePhotoMethod
 import com.whatsgo.app.core.copyUriToCacheFile
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -48,25 +52,51 @@ fun ProfileSettingsScreen(
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val savingAvatar by viewModel.isSavingAvatar.collectAsStateWithLifecycle()
-    var editingField by remember { mutableStateOf<String?>(null) }
+    // saved, so the dialog stays open when the phone is turned
+    var editingField by rememberSaveable { mutableStateOf<String?>(null) }
     var showPhoto by rememberSaveable { mutableStateOf(false) }
-
-    var cropPath by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+
+    // the picked photo, in the one editor that crops it square or freely
+    var editPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val photoSettings = remember { com.whatsgo.app.data.SettingsRepository(context.applicationContext) }
+    var method by remember { mutableStateOf(ProfilePhotoMethod.SQUARE) }
+    LaunchedEffect(Unit) {
+        // the way you cropped last time is where the editor starts
+        if (photoSettings.getBoolean(PHOTO_METHOD_FREE_KEY)) method = ProfilePhotoMethod.FREE
+    }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     // the picked photo is copied first, then cropped; nothing changes until you confirm the crop
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
+    fun useUri(uri: android.net.Uri) {
+        scope.launch {
             val path = withContext(Dispatchers.IO) { copyUriToCacheFile(context, uri, "jpg") }
-            if (path != null) cropPath = path
+            if (path != null) editPath = path
             else Toast.makeText(context, resources.getString(R.string.ui_couldn_t_use_that_photo), Toast.LENGTH_SHORT).show()
         }
     }
-    val pickPhoto = {
-        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    // the system picker stays one tap away, as in the chat's gallery
+    val systemPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) useUri(uri)
     }
+    var showLibrary by rememberSaveable { mutableStateOf(false) }
+    val pickPhoto = { showLibrary = true }
+
+    if (showLibrary) AttachmentLibrarySheet(
+        library = AttachmentLibrary.GALLERY,
+        kinds = setOf(LibraryMediaKind.PHOTO),
+        selectionLimit = 1,
+        onDismiss = { showLibrary = false },
+        onOpenSystemPicker = {
+            showLibrary = false
+            systemPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+        onConfirm = { uris ->
+            showLibrary = false
+            uris.firstOrNull()?.let(::useUri)
+        }
+    )
 
     when (editingField) {
         "name" -> ProfileEditDialog(
@@ -107,14 +137,25 @@ fun ProfileSettingsScreen(
         }
     }
 
-    cropPath?.let { path ->
+    editPath?.let { path ->
         fun close() {
             File(path).delete()
-            cropPath = null
+            editPath = null
         }
-        SquareCropDialog(
-            path, stringResource(R.string.ui_set_profile_photo),
-            onCropped = { viewModel.updateAvatar(it); close() }, onDismiss = { close() }
+        ProfilePhotoEditor(
+            sourcePath = path,
+            confirmLabel = stringResource(R.string.ui_set_profile_photo),
+            initialMethod = method,
+            onMethodChange = {
+                method = it
+                scope.launch { photoSettings.setBoolean(PHOTO_METHOD_FREE_KEY, it == ProfilePhotoMethod.FREE) }
+            },
+            // a free crop keeps its own shape; a square one is the 640 pixel square as before
+            onDone = { file, chosen ->
+                viewModel.updateAvatar(file, wholePhoto = chosen == ProfilePhotoMethod.FREE)
+                close()
+            },
+            onDismiss = ::close
         )
     }
 
@@ -124,7 +165,6 @@ fun ProfileSettingsScreen(
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 120.dp)
     ) {
         Spacer(Modifier.height(16.dp))
 
@@ -138,10 +178,21 @@ fun ProfileSettingsScreen(
         )
 
         Spacer(Modifier.height(16.dp))
-        ProfileFieldItem(
-            icon = Icons.Filled.Person, label = stringResource(R.string.ui_name), value = profile.name,
-            onEditClick = { editingField = "name" }, index = 0, count = 1
-        )
+        // name and about belong together: one grouped list, rows 2dp apart
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            ProfileFieldItem(
+                icon = Icons.Filled.Person, label = stringResource(R.string.ui_name), value = profile.name,
+                onEditClick = { editingField = "name" }, index = 0, count = 2
+            )
+            ProfileFieldItem(
+                icon = Icons.Filled.Info, label = stringResource(R.string.ui_about),
+                // a placeholder only for display: it is never what the dialog starts from or saves
+                value = profile.about.ifBlank { stringResource(R.string.ui_hey_there_i_m_using_whatsgo) },
+                onEditClick = { editingField = "about" }, index = 1, count = 2, maxLines = 6,
+                iconBg = MaterialTheme.colorScheme.tertiaryContainer,
+                iconTint = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+        }
 
         Spacer(Modifier.height(16.dp))
         ProfileFieldItem(
@@ -158,14 +209,6 @@ fun ProfileSettingsScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).align(Alignment.Start)
         )
 
-        Spacer(Modifier.height(16.dp))
-        ProfileFieldItem(
-            icon = Icons.Filled.Info, label = stringResource(R.string.ui_about), value = profile.about,
-            onEditClick = { editingField = "about" }, index = 0, count = 1,
-            iconBg = MaterialTheme.colorScheme.tertiaryContainer,
-            iconTint = MaterialTheme.colorScheme.onTertiaryContainer
-        )
-
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.ui_profile_changes_are_saved_on_this),
@@ -173,5 +216,10 @@ fun ProfileSettingsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp).align(Alignment.Start)
         )
+        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
+
+/** Set once the profile photo editor was last used in its free, not square, method. */
+private const val PHOTO_METHOD_FREE_KEY = "profile_photo_free"

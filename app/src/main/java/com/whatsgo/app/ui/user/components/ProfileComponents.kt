@@ -1,9 +1,13 @@
 package com.whatsgo.app.ui.user.components
 
+import com.whatsgo.app.ui.theme.AvatarStyle
+import com.whatsgo.app.ui.theme.LocalAvatarStyle
+import com.whatsgo.app.ui.theme.polygon
+import com.whatsgo.app.ui.theme.shape
 import com.whatsgo.app.R
 
 import androidx.compose.ui.res.stringResource
-import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -43,6 +47,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.graphics.shapes.Morph
+import com.whatsgo.app.ui.theme.Corner
 import coil3.compose.AsyncImage
 import com.whatsgo.app.ui.settings.components.TonalIcon
 import com.whatsgo.app.ui.theme.GroupedItem
@@ -56,7 +68,7 @@ fun ProfileAvatarImage(
     name: String,
     size: Dp,
     modifier: Modifier = Modifier,
-    shape: Shape = CircleShape,
+    shape: Shape = LocalAvatarStyle.current.shape(),
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     content: Color = MaterialTheme.colorScheme.onPrimaryContainer
 ) {
@@ -71,13 +83,14 @@ fun ProfileAvatarImage(
         if (!avatarUri.isNullOrBlank()) {
             AsyncImage(
                 model = avatarUri,
-                contentDescription = stringResource(com.whatsgo.app.R.string.ui_profile_photo),
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
         } else {
+            // by code point, so an emoji at the start of a name is not cut in half
             val initials = name.split(" ").filter { it.isNotBlank() }.take(2)
-                .joinToString("") { it.take(1).uppercase() }
+                .joinToString("") { String(Character.toChars(it.codePointAt(0))).uppercase() }
             if (initials.isEmpty()) {
                 Icon(Icons.Filled.Person, stringResource(R.string.ui_profile_photo), Modifier.size(size / 2), tint = content)
             } else {
@@ -93,7 +106,30 @@ fun ProfileAvatarImage(
     }
 }
 
-/** Large avatar: tap to view, camera badge to change. The shape tightens while pressed. */
+/** A library shape blended into another: [progress] 0 is [from], 1 is [to]. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val cubics = morph.asCubics(progress.coerceIn(0f, 1f))
+        val path = androidx.compose.ui.graphics.Path()
+        path.moveTo(cubics.first().anchor0X, cubics.first().anchor0Y)
+        cubics.forEach { path.cubicTo(it.control0X, it.control0Y, it.control1X, it.control1Y, it.anchor1X, it.anchor1Y) }
+        path.close()
+        // the shape's own size is not fixed: fit what it drew to the box it fills
+        val bounds = path.getBounds()
+        path.transform(Matrix().apply {
+            scale(size.width / bounds.width, size.height / bounds.height)
+            translate(-bounds.left, -bounds.top)
+        })
+        return Outline.Generic(path)
+    }
+}
+
+/**
+ * Large avatar: tap to view, camera badge to change. It has the outline chosen for photos, and
+ * changes shape while pressed. Both are disabled while a photo is being saved.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProfileAvatar(
     avatarUri: String?,
@@ -106,8 +142,12 @@ fun ProfileAvatar(
 ) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val percent by animateIntAsState(if (pressed) 32 else 50, spatialFast(), label = "avatar-morph")
-    val shape = RoundedCornerShape(percent = percent.coerceIn(0, 50))
+    val style = LocalAvatarStyle.current
+    val morph = remember(style) {
+        Morph(style.polygon(), if (style == AvatarStyle.CIRCLE) MaterialShapes.Cookie9Sided else MaterialShapes.Circle)
+    }
+    val progress by animateFloatAsState(if (pressed) 1f else 0f, spatialFast(), label = "avatar-morph")
+    val shape = remember(progress) { MorphShape(morph, progress) }
     val hasPhoto = !avatarUri.isNullOrBlank()
 
     Box(modifier.size(size)) {
@@ -117,6 +157,7 @@ fun ProfileAvatar(
             content = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.clickable(
                 interactionSource = src, indication = LocalIndication.current,
+                enabled = !busy,
                 role = Role.Button,
                 onClickLabel = if (hasPhoto) stringResource(R.string.ui_view_photo) else stringResource(R.string.ui_add_photo),
                 onClick = onAvatarClick
@@ -127,22 +168,23 @@ fun ProfileAvatar(
                 Modifier
                     .matchParentSize()
                     .clip(shape)
-                    .background(Color.Black.copy(alpha = 0.45f)),
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(Modifier.size(32.dp), color = Color.White, strokeWidth = 3.dp)
+                ContainedLoadingIndicator(Modifier.size(56.dp))
             }
         }
         Surface(
             onClick = onChangeClick,
-            modifier = Modifier.align(Alignment.BottomEnd).size(44.dp),
+            enabled = !busy,
+            modifier = Modifier.align(Alignment.BottomEnd).size(48.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             border = BorderStroke(3.dp, MaterialTheme.colorScheme.primaryContainer)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.CameraAlt, stringResource(R.string.ui_change_photo), Modifier.size(20.dp))
+                Icon(Icons.Filled.CameraAlt, stringResource(R.string.ui_change_photo), Modifier.size(22.dp))
             }
         }
     }
@@ -160,7 +202,7 @@ fun ProfileHero(
 ) {
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(Corner.ExtraLarge),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     ) {
@@ -177,13 +219,13 @@ fun ProfileHero(
             Text(
                 name.ifEmpty { stringResource(R.string.ui_your_name) },
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                // a placeholder is plain, so it does not read as a name
+                fontWeight = if (name.isEmpty()) FontWeight.Normal else FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             if (subtitle.isNotEmpty()) Text(
                 subtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = LocalContentColor.current.copy(alpha = 0.75f)
+                style = MaterialTheme.typography.bodyLarge
             )
         }
     }
@@ -199,6 +241,7 @@ fun ProfileFieldItem(
     index: Int,
     count: Int,
     editable: Boolean = true,
+    maxLines: Int = 2,
     iconBg: Color = MaterialTheme.colorScheme.secondaryContainer,
     iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer
 ) {
@@ -219,7 +262,7 @@ fun ProfileFieldItem(
                     value.ifEmpty { stringResource(R.string.ui_not_set) },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    maxLines = maxLines, overflow = TextOverflow.Ellipsis,
                     color = if (value.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     else MaterialTheme.colorScheme.onSurface
                 )
@@ -246,8 +289,9 @@ fun ProfileEditDialog(
     prefix: String? = null,
     validate: (String) -> String? = { null }
 ) {
-    var text by remember { mutableStateOf(currentValue) }
-    val error = validate(text)
+    // saved, so turning the phone keeps what was typed
+    var text by rememberSaveable { mutableStateOf(currentValue) }
+    val error = validate(text) ?: if (text.isBlank() && currentValue.isNotBlank()) stringResource(R.string.ui_cant_be_empty) else null
     val canSave = text.isNotBlank() && error == null
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -257,7 +301,7 @@ fun ProfileEditDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(Corner.ExtraLarge),
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Column(Modifier.padding(24.dp)) {
@@ -274,10 +318,14 @@ fun ProfileEditDialog(
                     supportingText = {
                         Row(Modifier.fillMaxWidth()) {
                             Text(error ?: "", Modifier.weight(1f))
-                            Text("${text.length}/$maxLength")
+                            Text(
+                                "${text.length}/$maxLength",
+                                color = if (text.length >= maxLength) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(Corner.Large),
                     trailingIcon = {
                         if (text.isNotEmpty()) {
                             IconButton(onClick = { text = "" }) {
@@ -301,3 +349,4 @@ fun ProfileEditDialog(
 
 @Composable
 fun ProfileSectionLabel(text: String) = SettingsSectionLabel(text)
+

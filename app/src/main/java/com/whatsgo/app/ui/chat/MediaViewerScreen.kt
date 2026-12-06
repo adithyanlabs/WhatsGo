@@ -757,8 +757,7 @@ private fun SpeedPill(speed: Float, onClick: () -> Unit) {
 }
 
 private fun formatTime(ms: Int): String {
-    val s = (ms / 1000).coerceAtLeast(0)
-    return String.format("%d:%02d", s / 60, s % 60)
+    return formatClock((ms / 1000).coerceAtLeast(0))
 }
 
 // ------------------------------------------------------------------ documents + helpers

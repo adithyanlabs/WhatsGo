@@ -7,7 +7,7 @@
 <h3 align="center">Your chats. More control.</h3>
 
 <p align="center">
-  An open-source, unofficial WhatsApp companion for Android.<br />
+  An open-source WhatsApp companion for Android.<br />
   Privacy controls, extra messaging features and a native Material 3 interface.
 </p>
 
@@ -71,7 +71,7 @@
 | Build | Description | Download |
 | --- | --- | --- |
 | Alpha | Versioned alpha releases. | [GitHub Releases](https://github.com/adithyanlabs/WhatsGo/releases) |
-| Nightly | Latest changes from `main`. For testing. | [Nightly build](https://github.com/adithyanlabs/WhatsGo/releases/tag/nightly) |
+| Nightly | Latest changes from `development`. For testing. | [Nightly build](https://github.com/adithyanlabs/WhatsGo/releases/tag/nightly) |
 
 Download APKs from this repository. SHA-256 checksums are included with releases.
 

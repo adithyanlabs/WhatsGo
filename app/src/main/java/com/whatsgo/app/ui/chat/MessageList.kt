@@ -125,6 +125,7 @@ import androidx.compose.ui.text.style.TextDecoration
 fun MessageList(
     messages: List<ChatMessage>,
     observePlayedCount: (String) -> kotlinx.coroutines.flow.Flow<Int>,
+    showPlayedByMe: Boolean = true,
     listState: LazyListState,
     onReplySwipe: (ChatMessage) -> Unit,
     showSenderNames: Boolean,
@@ -203,8 +204,10 @@ fun MessageList(
                 LaunchedEffect(msg.messageId) { onMediaVisible(msg) }
             }
             // sent audio shows who played it; a view-once message shows that it has been opened
+            // and a voice note you received shows that you played it
             val tracksPlays = msg.viewOnce ||
-                (msg.isMine && (msg.media?.type == MediaType.VOICE || msg.media?.type == MediaType.AUDIO))
+                (msg.isMine && (msg.media?.type == MediaType.VOICE || msg.media?.type == MediaType.AUDIO)) ||
+                (!msg.isMine && showPlayedByMe && msg.media?.type == MediaType.VOICE)
             val count by remember(msg.messageId, tracksPlays) {
                 if (tracksPlays) observePlayedCount(msg.messageId) else kotlinx.coroutines.flow.flowOf(0)
             }.collectAsStateWithLifecycle(initialValue = 0)
@@ -1247,6 +1250,7 @@ fun MediaRenderer(
         }
         MediaType.VOICE -> VoiceMessagePlayer(
             playedCount = if (isMine) playedCount else null,
+            playedByMe = !isMine && playedCount > 0,
             media = media,
             messageId = messageId,
             contentColor = contentColor,
@@ -1315,8 +1319,16 @@ fun MediaRenderer(
     }
 }
 
-internal fun formatClock(totalSeconds: Int): String =
-    "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+/** A length as m:ss, or h:mm:ss from an hour on, where the hours have no limit (as WhatsApp shows it). */
+internal fun formatClock(totalSeconds: Long): String {
+    val s = totalSeconds.coerceAtLeast(0L)
+    val hours = s / 3600
+    val minutes = s % 3600 / 60
+    val seconds = s % 60
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
+}
+
+internal fun formatClock(totalSeconds: Int): String = formatClock(totalSeconds.toLong())
 
 @Composable
 private fun BoxScope.TransferPill(text: String) {

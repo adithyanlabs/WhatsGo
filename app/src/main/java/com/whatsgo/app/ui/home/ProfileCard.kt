@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.home
 
+import com.whatsgo.app.ui.theme.shape
 import com.whatsgo.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -244,7 +245,10 @@ internal fun ProfileHero(
     val corner by animateDpAsState(
         if (pressed) Corner.ExtraLarge else size / 2, spatialFast(), label = "hero-corner"
     )
-    val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
+    val style = com.whatsgo.app.ui.theme.LocalAvatarStyle.current
+    val shape: androidx.compose.ui.graphics.Shape =
+        if (style == com.whatsgo.app.ui.theme.AvatarStyle.CIRCLE) RoundedCornerShape(corner.coerceAtLeast(0.dp))
+        else style.shape()
     val shown = photos.full ?: photos.preview
 
     Box(

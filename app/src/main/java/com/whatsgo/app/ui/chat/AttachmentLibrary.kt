@@ -109,7 +109,9 @@ internal data class LibraryMedia(
     val name: String,
     val kind: LibraryMediaKind,
     val dateAdded: Long,
-    val durationMillis: Long
+    val durationMillis: Long,
+    /** The folder it is in, such as "Camera" or "Screenshots"; empty for audio and where unknown. */
+    val folder: String = ""
 )
 
 internal suspend fun readAttachmentLibrary(context: Context, access: LibraryAccess): List<LibraryMedia> =
@@ -121,10 +123,14 @@ internal suspend fun readAttachmentLibrary(context: Context, access: LibraryAcce
             val collection = kind.collection()
             // DURATION shares one column name for audio and video on every supported version.
             val timed = kind != LibraryMediaKind.PHOTO
+            val visual = kind != LibraryMediaKind.AUDIO
             val projection = arrayOf(BaseColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED) +
-                if (timed) arrayOf(MediaStore.Video.VideoColumns.DURATION) else emptyArray()
+                (if (timed) arrayOf(MediaStore.Video.VideoColumns.DURATION) else emptyArray()) +
+                // the folder column is the same for photos and videos on every supported version
+                (if (visual) arrayOf(MediaStore.Images.Media.BUCKET_DISPLAY_NAME) else emptyArray())
             val cursor = checkNotNull(resolver.query(collection, projection, null, null, null))
             cursor.use {
+                val folderColumn = if (visual) it.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME) else -1
                 while (it.moveToNext()) {
                     ensureActive()
                     entries += LibraryMedia(
@@ -132,7 +138,8 @@ internal suspend fun readAttachmentLibrary(context: Context, access: LibraryAcce
                         name = it.getString(1).orEmpty(),
                         kind = kind,
                         dateAdded = it.getLong(2),
-                        durationMillis = if (timed) it.getLong(3) else 0L
+                        durationMillis = if (timed) it.getLong(3) else 0L,
+                        folder = if (folderColumn >= 0) it.getString(folderColumn).orEmpty() else ""
                     )
                 }
             }

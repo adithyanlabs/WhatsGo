@@ -2,7 +2,6 @@ package com.whatsgo.app.ui.chat
 
 import com.whatsgo.app.core.StickerReactResult
 import kotlinx.coroutines.NonCancellable
-import com.whatsgo.app.core.RECEIPTS_ON_REPLY_KEY
 import com.whatsgo.app.core.PendingReceipts
 import com.whatsgo.app.core.audioSaveName
 import com.whatsgo.app.data.media.PlaybackSource
@@ -299,6 +298,10 @@ class ConversationViewModel(
     private val stickerDao = db.stickerDao()
     private val recorder = VoiceRecorder(app)
 
+    /** Whether a voice note you played shows it. Off with played receipts: nothing about plays shows then. */
+    val showPlayedByMe: StateFlow<Boolean> = settingsRepo.observeBoolean(com.whatsgo.app.core.PLAYED_RECEIPTS_KEY, true)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     fun observePlayedCount(messageId: String) = db.receiptDao().observePlayedCount(messageId)
 
     fun observeContact(jid: String) = db.contactDao().observeByJid(jid)
@@ -573,6 +576,13 @@ class ConversationViewModel(
         )
     }
 
+    /** Playing someone's voice note marks it played, which their bubble shows and, as set, tells them. */
+    private val clipStarted: (String) -> Unit = { messageId ->
+        val voice = _messages.value.firstOrNull { it.messageId == messageId }
+            ?.takeIf { !it.isMine && it.media?.type == MediaType.VOICE && !it.viewOnce }
+        if (voice != null) viewModelScope.launch { session.voicePlayed(messageId) }
+    }
+
     /** Sticker sounds end with the screen they are on; voice notes and audio files play on. */
     fun stopStickerSound() {
         stickerSoundJob?.cancel()
@@ -581,6 +591,7 @@ class ConversationViewModel(
 
     fun open(chatJid: String) {
         voicePlayer.describe = describePlayback
+        voicePlayer.onClipStarted = clipStarted
         val sameChat = (currentChatJid == chatJid)
         val resumed = !sameChat && lastClosedJid == chatJid
         lastClosedJid = ""
@@ -748,9 +759,6 @@ class ConversationViewModel(
     private fun startMessageCollect(chatJid: String) {
         collectJob = viewModelScope.launch {
             val cache = HashMap<String, ChatMessage>()
-            // the newest message of mine on screen; a different one later means a reply was sent
-            var newestOwnRow: Int? = null
-            var ownRowKnown = false
             combine(
                 limitFlow,
                 settingsRepo.observeBoolean("anti_delete_messages", false),
@@ -779,15 +787,6 @@ class ConversationViewModel(
                     hasMore = page.count >= page.limit
                     _messages.value = page.items
                     if (page.hasUnread && chatVisible && currentChatJid == chatJid) markIncomingAsRead(chatJid)
-                    val ownRow = page.items.filter { it.isMine }.maxOfOrNull { it.id }
-                    if (ownRowKnown && ownRow != null && ownRow != newestOwnRow) {
-                        // replying tells the people whose messages you read silently
-                        launch {
-                            if (settingsRepo.getBoolean(RECEIPTS_ON_REPLY_KEY, false)) session.sendPendingChatReceipts(chatJid)
-                        }
-                    }
-                    newestOwnRow = ownRow
-                    ownRowKnown = true
                     val ids = page.items.mapTo(HashSet()) { it.messageId }
                     _selected.update { s -> if (s.all { it in ids }) s else s.filterTo(HashSet()) { it in ids } }
                 }
@@ -886,7 +885,7 @@ class ConversationViewModel(
                 quotedMessageId = qid,
                 kind = kind,
                 mediaName = src?.mediaFileName,
-                durationText = src?.mediaSeconds?.let { "%d:%02d".format(it / 60, it % 60) },
+                durationText = src?.mediaSeconds?.let { formatClock(it) },
                 thumbnail = src?.mediaThumbnail,
                 mediaPath = src?.mediaLocalPath?.takeIf { File(it).isFile },
                 senderJid = if (origFromMe == true || (quotedSenderJid != null && isOwnJid(quotedSenderJid))) ""
@@ -909,7 +908,7 @@ class ConversationViewModel(
                 isDownloaded = localMediaPath != null,
                 fileName = mediaFileName,
                 thumbnail = mediaThumbnail,
-                durationText = mediaSeconds?.let { "%d:%02d".format(it / 60, it % 60) },
+                durationText = mediaSeconds?.let { formatClock(it) },
                 waveform = mediaWaveform.takeIf { type == "voice" },
                 mimeType = mediaMimetype,
                 // sent files have no recorded size until read from the local copy
@@ -1079,6 +1078,7 @@ class ConversationViewModel(
         finishRecording(send = false)
         stopStickerSound()
         if (voicePlayer.describe === describePlayback) voicePlayer.describe = null
+        if (voicePlayer.onClipStarted === clipStarted) voicePlayer.onClipStarted = null
         session.closeChannel()
         session.watchPresence(null)
         stopOutgoingTyping()

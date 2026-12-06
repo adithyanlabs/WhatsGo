@@ -57,6 +57,11 @@ object SettingsRegistry {
             icon = Icons.AutoMirrored.Filled.Reply, categoryId = "privacy", defaultValue = false
         ),
         SettingDefinition(
+            id = com.whatsgo.app.core.PLAYED_RECEIPTS_KEY, type = SettingType.TOGGLE, title = R.string.ui_played_receipts,
+            subtitle = R.string.ui_played_receipts_body,
+            icon = Icons.Filled.Mic, categoryId = "privacy", defaultValue = true
+        ),
+        SettingDefinition(
             id = com.whatsgo.app.core.ANONYMOUS_STATUS_KEY, type = SettingType.TOGGLE, title = R.string.ui_anonymous_status_view,
             subtitle = R.string.ui_anonymous_status_view_body,
             icon = Icons.Filled.VisibilityOff, categoryId = "privacy", defaultValue = false

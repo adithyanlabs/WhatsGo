@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.whatsgo.app.ui.chat
 
 import android.content.Context
@@ -8,7 +10,13 @@ import android.os.Build
 import android.text.format.DateUtils
 import android.util.LruCache
 import android.util.Size
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,9 +51,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.whatsgo.app.R
 import com.whatsgo.app.ui.components.AppBottomSheet
 import com.whatsgo.app.ui.theme.Corner
+import com.whatsgo.app.ui.theme.effectsFast
+import com.whatsgo.app.ui.theme.spatialFast
 import com.whatsgo.app.ui.theme.spatialNoBounce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,6 +140,7 @@ internal fun GalleryThumbnail(
     knownIsVideo: Boolean? = null,
     durationMillis: Long = 0L,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onPreview: () -> Unit,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -148,9 +160,13 @@ internal fun GalleryThumbnail(
     val corner by animateDpAsState(
         if (checked) Corner.Large else Corner.Tight, spatialNoBounce(), label = "gallery corner"
     )
+    // the tile takes the selection colour, so the shrunken picture sits in a frame of it
+    val frame by animateColorAsState(
+        if (checked) cs.primaryContainer else cs.surfaceContainerHighest, effectsFast(), label = "gallery frame"
+    )
     Box(
-        Modifier.aspectRatio(1f).clip(RoundedCornerShape(Corner.Medium))
-            .background(cs.surfaceContainerHighest)
+        modifier.aspectRatio(1f).clip(RoundedCornerShape(Corner.Large))
+            .background(frame)
             .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
             .semantics { contentDescription = label }
             .alpha(if (enabled) 1f else 0.4f)
@@ -171,15 +187,21 @@ internal fun GalleryThumbnail(
                 )
             }
         }
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
-                .background(if (checked) cs.primary else MediaScrim, CircleShape)
-                .border(1.5.dp, if (checked) cs.surface else Color.White, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            if (checked) {
-                if (order != null) Text("$order", color = cs.onPrimary, style = MaterialTheme.typography.labelMedium)
-                else Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = cs.onPrimary)
+        // an empty ring until chosen; choosing pops a cookie seat in, holding the order number
+        Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp), contentAlignment = Alignment.Center) {
+            if (!checked) Box(Modifier.matchParentSize().padding(2.dp).border(1.5.dp, Color.White, CircleShape).background(MediaScrim, CircleShape))
+            AnimatedVisibility(
+                visible = checked,
+                enter = scaleIn(spatialFast(), initialScale = 0.4f) + fadeIn(effectsFast()),
+                exit = scaleOut(effectsFast(), targetScale = 0.4f) + fadeOut(effectsFast())
+            ) {
+                Box(
+                    Modifier.size(28.dp).background(cs.primary, MaterialShapes.Cookie9Sided.toShape()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (order != null) Text("$order", color = cs.onPrimary, style = MaterialTheme.typography.labelMedium)
+                    else Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = cs.onPrimary)
+                }
             }
         }
         // The visible button stays small so it doesn't cover the picture; the touch target is 48 dp.
@@ -202,18 +224,24 @@ private val MediaScrim = Color.Black.copy(alpha = 0.5f)
 
 private val videoThumbnails = LruCache<Uri, Bitmap>(80)
 
-/** A cropped still of a photo or video; blank until [isVideo] is known and the frame has loaded. */
+/**
+ * A cropped still of a photo or video. Until the picture is ready, which can take a moment for a
+ * large library or a video frame, the tile shows the shape loader.
+ */
 @Composable
 internal fun MediaThumbnail(uri: Uri, isVideo: Boolean?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    when (isVideo) {
-        true -> {
-            val thumbnail by produceState(videoThumbnails.get(uri), uri) {
-                if (value == null) value = withContext(Dispatchers.IO) {
-                    loadVideoThumbnail(context, uri)?.also { videoThumbnails.put(uri, it) }
+    var ready by remember(uri) { mutableStateOf(false) }
+    Box(modifier) {
+        when (isVideo) {
+            true -> {
+                val thumbnail by produceState(videoThumbnails.get(uri), uri) {
+                    if (value == null) value = withContext(Dispatchers.IO) {
+                        loadVideoThumbnail(context, uri)?.also { videoThumbnails.put(uri, it) }
+                    }
+                    ready = true
                 }
-            }
-            Box(modifier) {
+                if (thumbnail != null) ready = true
                 thumbnail?.let { bitmap ->
                     Image(
                         remember(bitmap) { bitmap.asImageBitmap() }, null,
@@ -221,9 +249,22 @@ internal fun MediaThumbnail(uri: Uri, isVideo: Boolean?, modifier: Modifier = Mo
                     )
                 }
             }
+            false -> AsyncImage(
+                model = uri, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+                // a failed picture stops waiting too: the tile stays plain rather than loading forever
+                onState = { ready = it !is AsyncImagePainter.State.Loading && it !is AsyncImagePainter.State.Empty }
+            )
+            null -> Unit
         }
-        false -> AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
-        null -> Box(modifier)
+        AnimatedVisibility(
+            visible = !ready,
+            modifier = Modifier.align(Alignment.Center),
+            enter = fadeIn(effectsFast()),
+            exit = fadeOut(effectsFast())
+        ) {
+            LoadingIndicator(Modifier.size(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
