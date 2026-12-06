@@ -237,6 +237,9 @@ class MainActivity : ComponentActivity() {
                     // a floating window draws its buttons in a caption bar over the top of the app
                     Box(Modifier.windowInsetsPadding(WindowInsets.captionBar), propagateMinConstraints = true) {
                         val themeSettings by themeViewModel.settings.collectAsStateWithLifecycle()
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.whatsgo.app.ui.theme.LocalAvatarStyle provides themeSettings.avatarStyle
+                        ) {
                         when {
                             loggedIn && awaitingHistory -> {
                                 val percent by session.historyProgress.collectAsStateWithLifecycle()
@@ -270,6 +273,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 UpdateDialogs(updateViewModel)
                             }
+                        }
                         }
                         val storageBlocked by session.storageBlocked.collectAsStateWithLifecycle()
                         val link by session.connectionState.collectAsStateWithLifecycle()

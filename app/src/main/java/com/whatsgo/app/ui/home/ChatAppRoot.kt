@@ -178,8 +178,13 @@ fun ChatAppRoot(
 
         val channelChats by chatListViewModel.channels.collectAsStateWithLifecycle()
         val channelsLoaded by chatListViewModel.channelsLoaded.collectAsStateWithLifecycle()
+        var contactCardName by rememberSaveable { mutableStateOf<String?>(null) }
         fun findChat(id: String?): ChatItem? =
-            id?.let { key -> chats.firstOrNull { it.id == key } ?: archivedChats.firstOrNull { it.id == key } ?: channelChats.firstOrNull { it.id == key } }
+            id?.let { key ->
+                chats.firstOrNull { it.id == key } ?: archivedChats.firstOrNull { it.id == key }
+                    ?: channelChats.firstOrNull { it.id == key }
+                    ?: contactCardName?.let { ChatItem(id = key, name = it, lastMessage = "", avatarPath = contactAvatars[key]) }
+            }
         val profileCardChat = findChat(profileCardChatId)
         val infoChat = findChat(infoChatId)
         val photoViewerChat = findChat(photoViewerChatId)
@@ -678,6 +683,7 @@ fun ChatAppRoot(
                     wallpaperDim = themeSettings.homeWallpaperDim,
                     lookUpNumber = chatListViewModel::lookUpPhoneNumber,
                     onBack = { showNewChat = false },
+                    onAvatarClick = { contact -> contactCardName = contact.name; profileCardChatId = contact.id },
                     onOpenChat = { jid, name, avatar ->
                         showNewChat = false
                         onOpenChat(jid, name, avatar, false)
@@ -711,7 +717,7 @@ fun ChatAppRoot(
             ProfileCardOverlay(
                 chat = profileCardChat,
                 onDismiss = { profileCardChatId = null },
-                onChat = { c -> profileCardChatId = null; openChat(c) },
+                onChat = { c -> profileCardChatId = null; showNewChat = false; openChat(c) },
                 onInfo = { c -> profileCardChatId = null; infoChatId = c.id },
                 onOpenPhoto = { c -> profileCardChatId = null; photoViewerChatId = c.id }
             )

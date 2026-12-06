@@ -687,7 +687,7 @@ fun ChannelProfileSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Avatar(
-                    image = avatarPath, size = 90.dp,
+                    image = avatarPath, size = 90.dp, shape = CircleShape,
                     fallback = AvatarFallback.Glyph(Icons.Filled.Campaign),
                     container = cs.onPrimaryContainer.copy(alpha = 0.1f), content = cs.onPrimaryContainer
                 )

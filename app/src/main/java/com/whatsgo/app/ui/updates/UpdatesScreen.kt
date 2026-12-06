@@ -463,7 +463,7 @@ private fun StatusAvatar(image: String?, name: String, viewed: List<Boolean>, si
                 )
             }
         }
-        Avatar(image = image, size = size - 10.dp, fallback = AvatarFallback.Initial(name))
+        Avatar(image = image, size = size - 10.dp, shape = androidx.compose.foundation.shape.CircleShape, fallback = AvatarFallback.Initial(name))
     }
 }
 

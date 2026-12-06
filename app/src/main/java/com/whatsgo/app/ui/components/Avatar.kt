@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Person
@@ -27,6 +26,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.whatsgo.app.ui.theme.LocalAvatarStyle
+import com.whatsgo.app.ui.theme.shape
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import java.io.File
@@ -50,7 +51,7 @@ fun Avatar(
     size: Dp,
     modifier: Modifier = Modifier,
     fallback: AvatarFallback = AvatarFallback.Person,
-    shape: Shape = CircleShape,
+    shape: Shape = LocalAvatarStyle.current.shape(),
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     content: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     contentDescription: String? = null,

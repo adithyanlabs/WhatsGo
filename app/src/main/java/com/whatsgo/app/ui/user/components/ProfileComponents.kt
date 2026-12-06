@@ -1,5 +1,9 @@
 package com.whatsgo.app.ui.user.components
 
+import com.whatsgo.app.ui.theme.AvatarStyle
+import com.whatsgo.app.ui.theme.LocalAvatarStyle
+import com.whatsgo.app.ui.theme.polygon
+import com.whatsgo.app.ui.theme.shape
 import com.whatsgo.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -64,7 +68,7 @@ fun ProfileAvatarImage(
     name: String,
     size: Dp,
     modifier: Modifier = Modifier,
-    shape: Shape = CircleShape,
+    shape: Shape = LocalAvatarStyle.current.shape(),
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     content: Color = MaterialTheme.colorScheme.onPrimaryContainer
 ) {
@@ -122,8 +126,8 @@ private class MorphShape(private val morph: Morph, private val progress: Float) 
 }
 
 /**
- * Large avatar: tap to view, camera badge to change. It is a cookie, and rounds off to a circle
- * while pressed. Both are disabled while a photo is being saved.
+ * Large avatar: tap to view, camera badge to change. It has the outline chosen for photos, and
+ * changes shape while pressed. Both are disabled while a photo is being saved.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -138,7 +142,10 @@ fun ProfileAvatar(
 ) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val morph = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Circle) }
+    val style = LocalAvatarStyle.current
+    val morph = remember(style) {
+        Morph(style.polygon(), if (style == AvatarStyle.CIRCLE) MaterialShapes.Cookie9Sided else MaterialShapes.Circle)
+    }
     val progress by animateFloatAsState(if (pressed) 1f else 0f, spatialFast(), label = "avatar-morph")
     val shape = remember(progress) { MorphShape(morph, progress) }
     val hasPhoto = !avatarUri.isNullOrBlank()

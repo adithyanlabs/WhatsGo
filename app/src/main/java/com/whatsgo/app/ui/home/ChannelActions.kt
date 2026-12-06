@@ -131,7 +131,7 @@ private fun CreateChannel(viewModel: ChatListViewModel, onCreated: (jid: String,
         Text(stringResource(R.string.channel_create), style = MaterialTheme.typography.headlineSmall)
         val pickLabel = stringResource(R.string.channel_add_picture)
         Avatar(
-            image = picturePath, size = 88.dp,
+            image = picturePath, size = 88.dp, shape = CircleShape,
             fallback = AvatarFallback.Glyph(Icons.Filled.AddAPhoto),
             container = MaterialTheme.colorScheme.secondaryContainer,
             content = MaterialTheme.colorScheme.onSecondaryContainer,
