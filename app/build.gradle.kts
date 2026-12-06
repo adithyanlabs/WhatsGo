@@ -22,7 +22,7 @@ check(!hasAndroidSigningEnvironment || completeAndroidSigningEnvironment) {
     "Set all four ANDROID_* signing environment variables together."
 }
 val releaseSigningAvailable = keystorePropertiesFile.exists() || completeAndroidSigningEnvironment
-val appVersionName = "0.7.0-alpha"
+val appVersionName = "0.8.0-alpha"
 val nightlyBuildNumber = providers.gradleProperty("nightlyBuildNumber").orNull
 // Nightly CI uses its run number. A hand-built release that must install over a
 // nightly passes -PappVersionCode with a number at least as high.
