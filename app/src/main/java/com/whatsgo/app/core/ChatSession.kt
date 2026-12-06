@@ -1898,19 +1898,20 @@ class ChatSession(
     fun sendMessage(chatJid: String, text: String, replyToId: String? = null, replyToSenderJid: String? = null, replyToText: String? = null, mentions: List<String> = emptyList(), preview: LinkPreview? = null): Boolean {
         val tempId = messageRepository.newLocalId()
         val nowSeconds = System.currentTimeMillis() / 1000
-        scope.launch {
-            val message = MessageEntity(
-                messageId = tempId, chatJid = chatJid, senderJid = client.getOwnJID(),
-                text = text, timestamp = nowSeconds, fromMe = true, isRead = true,
-                quotedId = replyToId, quotedText = replyToText, quotedSenderJid = replyToSenderJid,
-                status = "sending", mentions = mentions.takeIf { it.isNotEmpty() }?.joinToString(",")
-            )
-            // stored first: sending and retrying both read it from here
-            if (preview != null) db.linkPreviewDao().upsert(
-                LinkPreviewEntity(tempId, preview.url, preview.title, preview.description, preview.thumbnail)
-            )
-            messageRepository.send(message).exceptionOrNull()?.let {
-                _events.tryEmit(LoginEvent.Error(it.message ?: "send_failed"))
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            messageRepository.inOrder(chatJid) {
+                val message = MessageEntity(
+                    messageId = tempId, chatJid = chatJid, senderJid = client.getOwnJID(),
+                    text = text, timestamp = nowSeconds, fromMe = true, isRead = true,
+                    quotedId = replyToId, quotedText = replyToText, quotedSenderJid = replyToSenderJid,
+                    status = "sending", mentions = mentions.takeIf { it.isNotEmpty() }?.joinToString(",")
+                )
+                if (preview != null) db.linkPreviewDao().upsert(
+                    LinkPreviewEntity(tempId, preview.url, preview.title, preview.description, preview.thumbnail)
+                )
+                messageRepository.send(message).exceptionOrNull()?.let {
+                    _events.tryEmit(LoginEvent.Error(it.message ?: "send_failed"))
+                }
             }
         }
         return true

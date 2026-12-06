@@ -30,7 +30,7 @@ interface MessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(message: MessageEntity)
 
-    @Query("SELECT * FROM messages WHERE chatJid = :chatJid ORDER BY timestamp ASC")
+    @Query("SELECT * FROM messages WHERE chatJid = :chatJid ORDER BY timestamp ASC, rowid ASC")
     fun messagesForChat(chatJid: String): Flow<List<MessageEntity>>
 
     @Query("SELECT DISTINCT chatJid FROM messages ORDER BY timestamp DESC")
@@ -52,7 +52,7 @@ interface MessageDao {
     FROM chats ch
     JOIN messages m ON m.messageId = ch.latestMessageId
     LEFT JOIN contacts c ON c.jid = m.senderJid
-    ORDER BY m.timestamp DESC
+    ORDER BY m.timestamp DESC, m.rowid DESC
 """)
     fun observeChatSummaries(): Flow<List<ChatSummary>>
     @Query("UPDATE messages SET isRead = 1 WHERE chatJid = :chatJid AND fromMe = 0")
@@ -77,7 +77,7 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
 
     /** The oldest message in a chat that came from WhatsApp (not one still being sent, not a notice). */
     @Query("""SELECT * FROM messages WHERE chatJid = :chatJid AND messageId NOT LIKE 'local\_%' ESCAPE '\'
-        AND (mediaType IS NULL OR mediaType != 'system') ORDER BY timestamp ASC LIMIT 1""")
+        AND (mediaType IS NULL OR mediaType != 'system') ORDER BY timestamp ASC, rowid ASC LIMIT 1""")
     suspend fun oldestRemote(chatJid: String): MessageEntity?
 
     @Query("SELECT * FROM messages WHERE messageId = :messageId LIMIT 1")
@@ -131,7 +131,7 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
         SELECT mediaLocalPath FROM messages
         WHERE fromMe = 1 AND mediaType = :type AND mediaLocalPath IS NOT NULL
             AND (mediaFileSha256 IS NULL OR length(mediaFileSha256) = 0)
-        ORDER BY timestamp DESC
+        ORDER BY timestamp DESC, rowid DESC
     """)
     suspend fun unhashedSentFiles(type: String): List<String>
 
@@ -148,7 +148,7 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
         SELECT messageId FROM messages
         WHERE mediaType IN ('image_once', 'video_once', 'voice_once') AND (isDeleted = 0 OR :keepDeleted)
             AND mediaLocalPath IS NULL AND length(mediaKey) > 0
-        ORDER BY timestamp DESC LIMIT :limit
+        ORDER BY timestamp DESC, rowid DESC LIMIT :limit
     """)
     suspend fun unsavedViewOnce(limit: Int, keepDeleted: Boolean): List<String>
 
@@ -301,7 +301,7 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
     @Query("DELETE FROM messages WHERE messageId IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
 
-    @Query("SELECT * FROM messages WHERE messageId IN (:ids) ORDER BY timestamp ASC")
+    @Query("SELECT * FROM messages WHERE messageId IN (:ids) ORDER BY timestamp ASC, rowid ASC")
     suspend fun getByIds(ids: List<String>): List<MessageEntity>
 
     @Query("UPDATE messages SET isForwarded = 1 WHERE messageId = :id")
