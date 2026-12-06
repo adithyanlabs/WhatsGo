@@ -24,3 +24,14 @@ app/libs/*.jar
 *.keystore
 keystore.properties
 skills/
+
+.env
+.env.*
+*.log
+*.orig
+*.rej
+.claude/
+CLAUDE.md
+go/*.test
+go/*.out
+go/*.prof
