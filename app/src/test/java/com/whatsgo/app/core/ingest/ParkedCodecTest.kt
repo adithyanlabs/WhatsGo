@@ -46,7 +46,9 @@ class ParkedCodecTest {
             stickerAudioPath = "stickerAudioPath",
             isEdited = true,
             editSource = byteArrayOf(35, 2),
-            mentions = "mentions"
+            mentions = "mentions",
+            pollOptions = "pollOptions",
+            pollSelectable = 2
         )
         val (copy, pushName) = decodeParked(encodeParked(full, "Name"))
         assertEquals("Name", pushName)
@@ -87,6 +89,19 @@ class ParkedCodecTest {
         assertEquals(full.isEdited, copy.isEdited)
         assertArrayEquals(full.editSource, copy.editSource)
         assertEquals(full.mentions, copy.mentions)
+        assertEquals(full.pollOptions, copy.pollOptions)
+        assertEquals(full.pollSelectable, copy.pollSelectable)
+    }
+
+    @Test fun messagesParkedBeforePollsStillDecode() {
+        val bare = MessageEntity("id", "chat", "sender", "text", 1L, false)
+        val current = encodeParked(bare, "Name")
+        val trailingPollBytes = 4 + 4
+        val older = current.copyOf(current.size - trailingPollBytes)
+        java.nio.ByteBuffer.wrap(older).putInt(0, 1)
+        val (copy, pushName) = decodeParked(older)
+        assertEquals("Name", pushName)
+        assertEquals(bare, copy)
     }
 
     @Test fun missingValuesStayMissing() {
@@ -100,6 +115,6 @@ class ParkedCodecTest {
     /** A new column must be added to the codec too. */
     @Test fun codecKnowsEveryColumn() {
         val columns = MessageEntity::class.java.declaredFields.count { !Modifier.isStatic(it.modifiers) }
-        assertEquals(37, columns)
+        assertEquals(39, columns)
     }
 }

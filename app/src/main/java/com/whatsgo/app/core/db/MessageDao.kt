@@ -268,6 +268,11 @@ AND timestamp <= (SELECT timestamp FROM messages WHERE messageId = :id LIMIT 1)
                   COALESCE(s.localPath, '') || char(31) || (x.reactorJid = 'me'), char(30))
               FROM sticker_reactions x LEFT JOIN stickers s ON s.id = x.stickerId
               WHERE x.targetId = m.messageId) AS stickerReactions,
+           m.pollOptions AS pollOptions, m.pollSelectable AS pollSelectable,
+           (SELECT group_concat(v.voterJid || char(31) || v.hashes || char(31) || (v.voterJid = 'me') || char(31) ||
+                  COALESCE(vc.name, '') || char(31) || COALESCE(vc.avatarPath, ''), char(30))
+              FROM poll_votes v LEFT JOIN contacts vc ON vc.jid = v.voterJid
+              WHERE v.pollId = m.messageId ORDER BY v.timestamp) AS pollVotes,
            c.name AS senderName,
            q.text AS origText, q.fromMe AS origFromMe, q.senderJid AS origSenderJid,
            q.mediaType AS origMediaType, qc.name AS origSenderName,

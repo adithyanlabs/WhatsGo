@@ -6,6 +6,7 @@ import com.whatsgo.app.core.mentionNumbers
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.Flow
+import com.whatsgo.app.core.POLL_MESSAGE_TYPE
 import com.whatsgo.app.core.SYSTEM_MESSAGE_TYPE
 import com.whatsgo.app.R
 import com.whatsgo.app.core.ViewOnceKind
@@ -319,6 +320,7 @@ class ChatListViewModel(
             "audio" -> ReplyKind.AUDIO
             "sticker" -> ReplyKind.STICKER
             "document" -> ReplyKind.DOCUMENT
+            POLL_MESSAGE_TYPE -> ReplyKind.POLL
             else -> return null
         }
         return PreviewIcon(0, kind)

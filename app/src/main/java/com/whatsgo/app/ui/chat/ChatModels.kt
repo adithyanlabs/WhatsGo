@@ -2,6 +2,7 @@ package com.whatsgo.app.ui.chat.models
 
 import com.whatsgo.app.ui.chat.LinkPreview
 import com.whatsgo.app.R
+import com.whatsgo.app.core.PollTally
 import com.whatsgo.app.core.ViewOnceKind
 
 import androidx.annotation.StringRes
@@ -98,7 +99,7 @@ internal fun reactionChips(raw: String?): List<ReactionChip> {
 }
 
 /** What the quoted (original) message is. Drives the icon, label and thumbnail of a quote. */
-enum class ReplyKind { TEXT, IMAGE, VIDEO, VOICE, AUDIO, DOCUMENT, STICKER, OTHER }
+enum class ReplyKind { TEXT, IMAGE, VIDEO, VOICE, AUDIO, DOCUMENT, STICKER, POLL, OTHER }
 
 @Immutable
 data class ReplyPreview(
@@ -173,7 +174,8 @@ data class ChatMessage(
     /** Its content is already on this phone. */
     val viewOnceSaved: Boolean = false,
     val playedCount: Int = 0,
-    val linkPreview: LinkPreview? = null
+    val linkPreview: LinkPreview? = null,
+    val poll: PollTally? = null
 ) {
     val viewOnce get() = viewOnceKind != null
     /**
@@ -204,6 +206,7 @@ enum class MediaOption(@StringRes val labelRes: Int, val icon: ImageVector, val 
     STICKER(R.string.ui_sticker, Icons.Filled.EmojiEmotions, Color(0xFF4DD0C8)),
     DOCUMENT(R.string.ui_document, Icons.Filled.Description, Color(0xFF5CA7FF)),
     AUDIO(R.string.ui_audio, Icons.Filled.Headphones, Color(0xFFFF9E66)),
+    POLL(R.string.ui_poll, Icons.Filled.Poll, Color(0xFFFFC107)),
     LOCATION(R.string.ui_location, Icons.Filled.Place, Color(0xFF4DD980)),
     CONTACT(R.string.ui_contact, Icons.Filled.Person, Color(0xFFB388FF))
 }

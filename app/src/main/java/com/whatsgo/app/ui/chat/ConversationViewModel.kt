@@ -19,7 +19,10 @@ import com.whatsgo.app.core.SYSTEM_MESSAGE_TYPE
 import com.whatsgo.app.ui.settings.AutoDownload
 import com.whatsgo.app.core.Quote
 import com.whatsgo.app.core.VIEW_ONCE_UNLIMITED_KEY
+import com.whatsgo.app.core.POLL_MESSAGE_TYPE
 import com.whatsgo.app.core.ViewOnceKind
+import com.whatsgo.app.core.nextPollSelection
+import com.whatsgo.app.core.tallyPoll
 import kotlinx.coroutines.flow.getAndUpdate
 import com.whatsgo.app.core.copyDocumentToCache
 
@@ -894,7 +897,7 @@ class ConversationViewModel(
         }
 
         val viewOnce = ViewOnceKind.fromWireType(mediaType)
-        val media = mediaType?.takeUnless { viewOnce != null }?.let { type ->
+        val media = mediaType?.takeUnless { viewOnce != null || it == POLL_MESSAGE_TYPE }?.let { type ->
             MediaAttachment(
                 type = when (type) {
                     "video" -> MediaType.VIDEO
@@ -961,6 +964,7 @@ class ConversationViewModel(
                 mediaType == null && (!isDeleted || antiDeleteEnabled) && text.contains(it)
             }?.let { LinkPreview(it, previewTitle.orEmpty(), previewDescription.orEmpty(), previewThumbnail) }
                 ?.takeIf { it.target != null },
+            poll = if (mediaType == POLL_MESSAGE_TYPE && (!isDeleted || antiDeleteEnabled)) tallyPoll(pollOptions, pollSelectable, pollVotes) else null,
             reactions = if (isDeleted) emptyList() else reactionChips(reactions),
             stickerReactions = if (isDeleted) emptyList() else stickerChips(stickerReactions),
             canEdit = canEditContent(
@@ -977,6 +981,7 @@ class ConversationViewModel(
         "audio" -> ReplyKind.AUDIO
         "document" -> ReplyKind.DOCUMENT
         "sticker" -> ReplyKind.STICKER
+        POLL_MESSAGE_TYPE -> ReplyKind.POLL
         else -> ReplyKind.OTHER
     }
 
@@ -1216,6 +1221,26 @@ class ConversationViewModel(
     }
 
     fun stickerReactionsFor(messageId: String) = session.observeStickerReactions(messageId)
+
+    fun sendPoll(question: String, options: List<String>, multiple: Boolean) {
+        val jid = currentChatJid
+        if (jid.isEmpty()) return
+        val quote = takeQuote()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!session.sendPoll(jid, question, options, multiple, quote)) _toasts.tryEmit(str(R.string.poll_send_failed))
+        }
+    }
+
+    fun votePoll(message: ChatMessage, option: String) {
+        val poll = message.poll ?: return
+        val next = nextPollSelection(poll.options.map { it.name }, poll.mine, option, poll.selectable)
+        if (next.toSet() == poll.mine) return
+        viewModelScope.launch {
+            if (!session.votePoll(message.messageId, next)) _toasts.tryEmit(str(R.string.poll_vote_failed))
+        }
+    }
+
+    fun pollVotesFor(messageId: String) = session.observePollVotes(messageId)
 
     fun reactWithSticker(message: ChatMessage, sticker: StickerEntity) {
         viewModelScope.launch {

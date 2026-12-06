@@ -297,6 +297,25 @@ class AppDatabaseMigrationTest {
         }
     }
 
+    @Test fun twentyFiveKeepsMessagesAndAddsPolls() {
+        helper.createDatabase("migration-twenty-five.db", 25).apply {
+            execSQL("INSERT INTO messages (messageId, chatJid, senderJid, text, timestamp, fromMe, isRead, status) VALUES ('keep25', 'chat', 'sender', 'before polls', 1, 0, 0, 'sent')")
+            close()
+        }
+        helper.runMigrationsAndValidate("migration-twenty-five.db", 26, true, AppDatabase.MIGRATION_25_26).use { db ->
+            db.query("SELECT text, pollOptions, pollSelectable FROM messages WHERE messageId = 'keep25'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("before polls", cursor.getString(0))
+                assertEquals(true, cursor.isNull(1))
+                assertEquals(0, cursor.getInt(2))
+            }
+            db.query("SELECT COUNT(*) FROM poll_votes").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
     private fun createOriginalTenSchema(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE messages (messageId TEXT NOT NULL, chatJid TEXT NOT NULL, senderJid TEXT NOT NULL, text TEXT NOT NULL, timestamp INTEGER NOT NULL, fromMe INTEGER NOT NULL, isRead INTEGER NOT NULL, quotedId TEXT, quotedText TEXT, quotedSenderJid TEXT, mediaType TEXT, mediaCaption TEXT, mediaMimetype TEXT, mediaUrl TEXT, mediaDirectPath TEXT, mediaKey BLOB, mediaFileEncSha256 BLOB, mediaFileSha256 BLOB, mediaFileLength INTEGER, mediaThumbnail BLOB, mediaLocalPath TEXT, status TEXT NOT NULL, PRIMARY KEY(messageId))")
         db.execSQL("CREATE TABLE profile (id INTEGER NOT NULL, name TEXT NOT NULL, about TEXT NOT NULL, phone TEXT NOT NULL, avatarUri TEXT, username TEXT NOT NULL, PRIMARY KEY(id))")

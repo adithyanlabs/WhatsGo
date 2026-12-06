@@ -81,6 +81,11 @@ func (c *Client) dispatchMeta(e *events.Message) {
 		return
 	}
 
+	if m.GetPollUpdateMessage() != nil {
+		c.dispatchPollVote(e)
+		return
+	}
+
 	// A reaction to a message; an empty emoji takes the reaction away
 	if r := m.GetReactionMessage(); r != nil {
 		if id := r.GetKey().GetID(); id != "" {

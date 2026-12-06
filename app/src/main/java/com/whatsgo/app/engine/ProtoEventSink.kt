@@ -63,6 +63,8 @@ interface LegacyLoginCallback {
     fun onStickerReaction(chatJID: String, targetID: String, reactionID: String, reactorJID: String, timestamp: Long, fromMe: Boolean, url: String, directPath: String, mediaKey: ByteArray, fileEncSHA256: ByteArray, fileSHA256: ByteArray, fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long)
     fun onChatAction(chatJID: String, messageID: String, kind: String, timestamp: Long)
     fun onStickerReupload(url: String, directPath: String, mediaKey: ByteArray?, fileEncSHA256: ByteArray?, fileSHA256: ByteArray?, fileLength: Long)
+    fun onPollMessage(chatJID: String, senderJID: String, messageID: String, question: String, options: String, selectableCount: Long, timestamp: Long, fromMe: Boolean, quotedID: String, quotedText: String, quotedSenderJID: String, senderPushName: String)
+    fun onPollVote(chatJID: String, pollID: String, voterJID: String, fromMe: Boolean, selectedHashes: String, timestamp: Long)
     fun onCommitRequest(token: Long)
     fun onEventLost()
 }
@@ -122,6 +124,8 @@ open class NoopLoginCallback : LegacyLoginCallback {
     override fun onStickerReaction(chatJID: String, targetID: String, reactionID: String, reactorJID: String, timestamp: Long, fromMe: Boolean, url: String, directPath: String, mediaKey: ByteArray, fileEncSHA256: ByteArray, fileSHA256: ByteArray, fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long) = Unit
     override fun onChatAction(chatJID: String, messageID: String, kind: String, timestamp: Long) = Unit
     override fun onStickerReupload(url: String, directPath: String, mediaKey: ByteArray?, fileEncSHA256: ByteArray?, fileSHA256: ByteArray?, fileLength: Long) = Unit
+    override fun onPollMessage(chatJID: String, senderJID: String, messageID: String, question: String, options: String, selectableCount: Long, timestamp: Long, fromMe: Boolean, quotedID: String, quotedText: String, quotedSenderJID: String, senderPushName: String) = Unit
+    override fun onPollVote(chatJID: String, pollID: String, voterJID: String, fromMe: Boolean, selectedHashes: String, timestamp: Long) = Unit
 }
 
 class ProtoEventSink(private val callback: LegacyLoginCallback, scope: CoroutineScope) : EventSink {
@@ -345,6 +349,14 @@ class ProtoEventSink(private val callback: LegacyLoginCallback, scope: Coroutine
             EventKind.STICKER_REUPLOAD_VALUE -> {
                 val event = StickerReuploadEvent.parseFrom(payload)
                 callback.onStickerReupload(event.url, event.directPath, event.mediaKey.toByteArray(), event.fileEncSha256.toByteArray(), event.fileSha256.toByteArray(), event.fileLength)
+            }
+            EventKind.POLL_MESSAGE_VALUE -> {
+                val event = PollMessageEvent.parseFrom(payload)
+                callback.onPollMessage(event.chatJid, event.senderJid, event.messageId, event.question, event.options, event.selectableCount, event.timestamp, event.fromMe, event.quotedId, event.quotedText, event.quotedSenderJid, event.senderPushName)
+            }
+            EventKind.POLL_VOTE_VALUE -> {
+                val event = PollVoteEvent.parseFrom(payload)
+                callback.onPollVote(event.chatJid, event.pollId, event.voterJid, event.fromMe, event.selectedHashes, event.timestamp)
             }
             else -> Unit
         }

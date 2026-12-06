@@ -6,7 +6,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 
-private const val FORMAT = 1
+private const val FORMAT = 2
+private const val FIRST_FORMAT = 1
 
 /** A message and its sender's push name as bytes, for the parked_messages table. */
 internal fun encodeParked(message: MessageEntity, pushName: String): ByteArray {
@@ -51,6 +52,8 @@ internal fun encodeParked(message: MessageEntity, pushName: String): ByteArray {
         out.writeBoolean(message.isEdited)
         out.writeBlob(message.editSource)
         out.writeText(message.mentions)
+        out.writeText(message.pollOptions)
+        out.writeInt(message.pollSelectable)
     }
     return bytes.toByteArray()
 }
@@ -58,7 +61,7 @@ internal fun encodeParked(message: MessageEntity, pushName: String): ByteArray {
 internal fun decodeParked(payload: ByteArray): Pair<MessageEntity, String> {
     val input = DataInputStream(ByteArrayInputStream(payload))
     val format = input.readInt()
-    require(format == FORMAT) { "unknown parked message format $format" }
+    require(format in FIRST_FORMAT..FORMAT) { "unknown parked message format $format" }
     val pushName = input.readText()!!
     val message = MessageEntity(
         messageId = input.readText()!!,
@@ -99,7 +102,8 @@ internal fun decodeParked(payload: ByteArray): Pair<MessageEntity, String> {
         editSource = input.readBlob(),
         mentions = input.readText()
     )
-    return message to pushName
+    if (format < 2) return message to pushName
+    return message.copy(pollOptions = input.readText(), pollSelectable = input.readInt()) to pushName
 }
 
 private fun DataOutputStream.writeBlob(value: ByteArray?) {

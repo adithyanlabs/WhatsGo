@@ -1315,4 +1315,38 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="ui_react_with_sticker">React with a sticker</string>
     <string name="ui_no_stickers_to_react">No stickers yet. Ones you receive, save or make appear here.</string>
     <string name="ui_sticker_reactions_full">This message already has 10 sticker reactions.</string>
+    <string name="ui_poll">Poll</string>
+    <string name="poll_eyebrow">POLL</string>
+    <string name="poll_create_title">Ask a question</string>
+    <string name="poll_question_label">Question</string>
+    <string name="poll_option_label">Option %1$d</string>
+    <string name="poll_remove_option">Remove option %1$d</string>
+    <string name="poll_add_option">Add option</string>
+    <string name="poll_options_limit">You can add up to %1$d options.</string>
+    <string name="poll_duplicate_option">Each option has to be different.</string>
+    <string name="poll_allow_multiple">Allow multiple answers</string>
+    <string name="poll_allow_multiple_hint">People can pick more than one option.</string>
+    <string name="poll_send">Send poll</string>
+    <string name="poll_select_one">Select one</string>
+    <string name="poll_select_multiple">Select one or more</string>
+    <string name="poll_select_up_to">Select up to %1$d</string>
+    <string name="poll_no_votes">No votes yet</string>
+    <string name="poll_view_votes">View votes</string>
+    <string name="poll_notification">Poll: %1$s</string>
+    <string name="poll_vote_failed">Couldn\'t register your vote</string>
+    <string name="poll_send_failed">Couldn\'t send the poll</string>
+    <string name="poll_votes_title">Votes</string>
+    <string name="poll_option_summary">%1$s · %2$d%%</string>
+    <string name="poll_no_votes_option">No votes</string>
+    <string name="poll_tap_to_change">Tap an option to change your vote</string>
+    <string name="poll_option_selected">Selected</string>
+    <string name="poll_option_not_selected">Not selected</string>
+    <plurals name="poll_votes_count">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
+    <plurals name="poll_voters_count">
+        <item quantity="one">%1$d person voted</item>
+        <item quantity="other">%1$d people voted</item>
+    </plurals>
 </resources>

@@ -228,3 +228,11 @@ func (a *protoEventAdapter) OnChatAction(chatJID string, messageID string, kind 
 func (a *protoEventAdapter) OnStickerReupload(url string, directPath string, mediaKey []byte, fileEncSHA256 []byte, fileSHA256 []byte, fileLength int64) {
 	a.emit(pb.EventKind_STICKER_REUPLOAD, &pb.StickerReuploadEvent{Url: url, DirectPath: directPath, MediaKey: mediaKey, FileEncSha256: fileEncSHA256, FileSha256: fileSHA256, FileLength: fileLength})
 }
+
+func (a *protoEventAdapter) OnPollMessage(chatJID string, senderJID string, messageID string, question string, options string, selectableCount int64, timestamp int64, fromMe bool, quotedID string, quotedText string, quotedSenderJID string, senderPushName string) {
+	a.emit(pb.EventKind_POLL_MESSAGE, &pb.PollMessageEvent{ChatJid: chatJID, SenderJid: senderJID, MessageId: messageID, Question: question, Options: options, SelectableCount: selectableCount, Timestamp: timestamp, FromMe: fromMe, QuotedId: quotedID, QuotedText: quotedText, QuotedSenderJid: quotedSenderJID, SenderPushName: senderPushName})
+}
+
+func (a *protoEventAdapter) OnPollVote(chatJID string, pollID string, voterJID string, fromMe bool, selectedHashes string, timestamp int64) {
+	a.emit(pb.EventKind_POLL_VOTE, &pb.PollVoteEvent{ChatJid: chatJID, PollId: pollID, VoterJid: voterJID, FromMe: fromMe, SelectedHashes: selectedHashes, Timestamp: timestamp})
+}

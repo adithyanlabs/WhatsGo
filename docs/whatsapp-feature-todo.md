@@ -40,7 +40,7 @@ database upgrade:
 
 ## P2: expected, less urgent
 
-- [ ] **Polls**: create, vote, see results.
+- [x] **Polls**: create, vote, see results.
 - [ ] **Share location** (current and live) and **share a contact card**.
 - [ ] **Chat backup and restore** to a file the user keeps.
 - [ ] **Chat lock** with the device screen lock.
