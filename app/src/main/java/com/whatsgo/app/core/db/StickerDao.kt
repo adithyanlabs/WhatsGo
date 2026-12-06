@@ -28,6 +28,9 @@ interface StickerDao {
     @Query("SELECT * FROM stickers WHERE isFavorite = 0 ORDER BY receivedAt DESC LIMIT 200")
     fun observeReceived(): Flow<List<StickerEntity>>
 
+    @Query("UPDATE stickers SET url = :url, directPath = :directPath, mediaKey = :mediaKey, fileEncSha256 = :encSha, fileLength = :length WHERE length(:sha) > 0 AND fileSha256 = :sha")
+    suspend fun refreshLink(sha: ByteArray, url: String, directPath: String, mediaKey: ByteArray, encSha: ByteArray, length: Long): Int
+
     @Query("UPDATE stickers SET url = :url, directPath = :directPath, mediaKey = :mediaKey, fileSha256 = :sha, fileLength = :length WHERE id = :id AND length(:sha) > 0")
     suspend fun updateDownloadDetails(id: String, url: String, directPath: String, mediaKey: ByteArray, sha: ByteArray, length: Long)
 

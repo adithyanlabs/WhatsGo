@@ -135,6 +135,11 @@ fun GroupInfoData.applying(change: GroupChange): GroupInfoData {
     val users = change.targets.mapTo(HashSet()) { it.jid }
     return when (change.kind) {
         "leave", "remove" -> copy(members = members.filterNot { it.jid in users })
+        "add", "join", "join_link" -> {
+            val me = change.targets.firstOrNull { it.isMe }
+            if (me == null || members.any { it.isMe }) this
+            else copy(members = members + GroupMember(me.jid, me.name, isAdmin = false, isSuperAdmin = false, isMe = true))
+        }
         "promote" -> copy(members = members.map { if (it.jid in users) it.copy(isAdmin = true) else it })
         "demote" -> copy(members = members.map {
             if (it.jid in users) it.copy(isAdmin = false, isSuperAdmin = false) else it

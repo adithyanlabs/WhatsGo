@@ -76,7 +76,7 @@ func (c *Client) handleHistorySync(e *events.HistorySync) {
 
 		var newest int64
 		var reactions []historyReaction
-		for _, hm := range conv.GetMessages() {
+		for _, hm := range oldestFirst(conv.GetMessages()) {
 			wm := hm.GetMessage()
 			if wm == nil {
 				continue

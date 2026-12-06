@@ -5,6 +5,8 @@ val GroupInfoData.me: GroupMember? get() = members.firstOrNull { it.isMe }
 
 val GroupInfoData.isMember: Boolean get() = me != null
 
+val GroupInfoData.removed: Boolean get() = members.isNotEmpty() && me == null
+
 val GroupInfoData.iAmAdmin: Boolean get() = me?.let { it.isAdmin || it.isSuperAdmin } == true
 
 /** Name, photo, description and disappearing messages. */

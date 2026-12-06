@@ -7,6 +7,9 @@ import com.whatsgo.app.core.db.AppDatabase
 import com.whatsgo.app.core.db.MessageEntity
 import com.whatsgo.app.engine.MessageSender
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import java.io.File
 import java.util.UUID
 
@@ -26,6 +29,11 @@ class MessageRepository(
     /** Called with the chat of each message that went out, and the message it quoted, if any. */
     private val onSent: (chatJid: String, quotedId: String?) -> Unit = { _, _ -> }
 ) {
+    private val chatLocks = ConcurrentHashMap<String, Mutex>()
+
+    suspend fun <T> inOrder(chatJid: String, block: suspend () -> T): T =
+        chatLocks.getOrPut(chatJid) { Mutex() }.withLock { block() }
+
     fun newLocalId(): String = "local_${UUID.randomUUID()}"
 
     suspend fun send(message: MessageEntity): Result<Unit> {
@@ -41,8 +49,9 @@ class MessageRepository(
         val message = dao.getById(localId)
             ?: return Result.failure(IllegalArgumentException("Message not found"))
         // a second tap while it is going out must not send it twice
-        if (dao.claimRetry(localId) == 0) return Result.success(Unit)
-        return deliver(message)
+        return inOrder(message.chatJid) {
+            if (dao.claimRetry(localId) == 0) Result.success(Unit) else deliver(message)
+        }
     }
 
     private suspend fun deliver(message: MessageEntity): Result<Unit> {

@@ -73,6 +73,8 @@ const (
 	EventKind_MESSAGE_EDITED         EventKind = 48
 	EventKind_MESSAGE_REACTION       EventKind = 49
 	EventKind_STICKER_REACTION       EventKind = 50
+	EventKind_CHAT_ACTION            EventKind = 51
+	EventKind_STICKER_REUPLOAD       EventKind = 52
 )
 
 // Enum value maps for EventKind.
@@ -127,6 +129,8 @@ var (
 		48: "MESSAGE_EDITED",
 		49: "MESSAGE_REACTION",
 		50: "STICKER_REACTION",
+		51: "CHAT_ACTION",
+		52: "STICKER_REUPLOAD",
 	}
 	EventKind_value = map[string]int32{
 		"EVENT_KIND_UNSPECIFIED": 0,
@@ -178,6 +182,8 @@ var (
 		"MESSAGE_EDITED":         48,
 		"MESSAGE_REACTION":       49,
 		"STICKER_REACTION":       50,
+		"CHAT_ACTION":            51,
+		"STICKER_REUPLOAD":       52,
 	}
 )
 
@@ -3928,6 +3934,158 @@ func (x *StickerReactionEvent) GetHeight() int64 {
 	return 0
 }
 
+type ChatActionEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChatJid       string                 `protobuf:"bytes,1,opt,name=chat_jid,json=chatJid,proto3" json:"chat_jid,omitempty"`
+	MessageId     string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Timestamp     int64                  `protobuf:"varint,4,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatActionEvent) Reset() {
+	*x = ChatActionEvent{}
+	mi := &file_engine_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatActionEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatActionEvent) ProtoMessage() {}
+
+func (x *ChatActionEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatActionEvent.ProtoReflect.Descriptor instead.
+func (*ChatActionEvent) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *ChatActionEvent) GetChatJid() string {
+	if x != nil {
+		return x.ChatJid
+	}
+	return ""
+}
+
+func (x *ChatActionEvent) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *ChatActionEvent) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ChatActionEvent) GetTimestamp() int64 {
+	if x != nil {
+		return x.Timestamp
+	}
+	return 0
+}
+
+type StickerReuploadEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	DirectPath    string                 `protobuf:"bytes,2,opt,name=direct_path,json=directPath,proto3" json:"direct_path,omitempty"`
+	MediaKey      []byte                 `protobuf:"bytes,3,opt,name=media_key,json=mediaKey,proto3" json:"media_key,omitempty"`
+	FileEncSha256 []byte                 `protobuf:"bytes,4,opt,name=file_enc_sha256,json=fileEncSha256,proto3" json:"file_enc_sha256,omitempty"`
+	FileSha256    []byte                 `protobuf:"bytes,5,opt,name=file_sha256,json=fileSha256,proto3" json:"file_sha256,omitempty"`
+	FileLength    int64                  `protobuf:"varint,6,opt,name=file_length,json=fileLength,proto3" json:"file_length,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StickerReuploadEvent) Reset() {
+	*x = StickerReuploadEvent{}
+	mi := &file_engine_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StickerReuploadEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StickerReuploadEvent) ProtoMessage() {}
+
+func (x *StickerReuploadEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_engine_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StickerReuploadEvent.ProtoReflect.Descriptor instead.
+func (*StickerReuploadEvent) Descriptor() ([]byte, []int) {
+	return file_engine_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *StickerReuploadEvent) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *StickerReuploadEvent) GetDirectPath() string {
+	if x != nil {
+		return x.DirectPath
+	}
+	return ""
+}
+
+func (x *StickerReuploadEvent) GetMediaKey() []byte {
+	if x != nil {
+		return x.MediaKey
+	}
+	return nil
+}
+
+func (x *StickerReuploadEvent) GetFileEncSha256() []byte {
+	if x != nil {
+		return x.FileEncSha256
+	}
+	return nil
+}
+
+func (x *StickerReuploadEvent) GetFileSha256() []byte {
+	if x != nil {
+		return x.FileSha256
+	}
+	return nil
+}
+
+func (x *StickerReuploadEvent) GetFileLength() int64 {
+	if x != nil {
+		return x.FileLength
+	}
+	return 0
+}
+
 var File_engine_proto protoreflect.FileDescriptor
 
 const file_engine_proto_rawDesc = "" +
@@ -4296,7 +4454,23 @@ const file_engine_proto_rawDesc = "" +
 	"\bmimetype\x18\r \x01(\tR\bmimetype\x12\x1a\n" +
 	"\banimated\x18\x0e \x01(\bR\banimated\x12\x14\n" +
 	"\x05width\x18\x0f \x01(\x03R\x05width\x12\x16\n" +
-	"\x06height\x18\x10 \x01(\x03R\x06height*\xce\a\n" +
+	"\x06height\x18\x10 \x01(\x03R\x06height\"}\n" +
+	"\x0fChatActionEvent\x12\x19\n" +
+	"\bchat_jid\x18\x01 \x01(\tR\achatJid\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x1c\n" +
+	"\ttimestamp\x18\x04 \x01(\x03R\ttimestamp\"\xd0\x01\n" +
+	"\x14StickerReuploadEvent\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1f\n" +
+	"\vdirect_path\x18\x02 \x01(\tR\n" +
+	"directPath\x12\x1b\n" +
+	"\tmedia_key\x18\x03 \x01(\fR\bmediaKey\x12&\n" +
+	"\x0ffile_enc_sha256\x18\x04 \x01(\fR\rfileEncSha256\x12\x1f\n" +
+	"\vfile_sha256\x18\x05 \x01(\fR\n" +
+	"fileSha256\x12\x1f\n" +
+	"\vfile_length\x18\x06 \x01(\x03R\n" +
+	"fileLength*\xf5\a\n" +
 	"\tEventKind\x12\x1a\n" +
 	"\x16EVENT_KIND_UNSPECIFIED\x10\x00\x12\v\n" +
 	"\aQR_CODE\x10\x01\x12\x10\n" +
@@ -4350,7 +4524,9 @@ const file_engine_proto_rawDesc = "" +
 	"\fGROUP_CHANGE\x10/\x12\x12\n" +
 	"\x0eMESSAGE_EDITED\x100\x12\x14\n" +
 	"\x10MESSAGE_REACTION\x101\x12\x14\n" +
-	"\x10STICKER_REACTION\x102BL\n" +
+	"\x10STICKER_REACTION\x102\x12\x0f\n" +
+	"\vCHAT_ACTION\x103\x12\x14\n" +
+	"\x10STICKER_REUPLOAD\x104BL\n" +
 	"\x15com.whatsgo.app.protoH\x03P\x01Z/github.com/adithyanlabs/whatsgo/engine/enginepbb\x06proto3"
 
 var (
@@ -4366,7 +4542,7 @@ func file_engine_proto_rawDescGZIP() []byte {
 }
 
 var file_engine_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
+var file_engine_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_engine_proto_goTypes = []any{
 	(EventKind)(0),                    // 0: whatsgo.engine.EventKind
 	(*MediaRef)(nil),                  // 1: whatsgo.engine.MediaRef
@@ -4419,6 +4595,8 @@ var file_engine_proto_goTypes = []any{
 	(*MessageEditedEvent)(nil),        // 48: whatsgo.engine.MessageEditedEvent
 	(*MessageReactionEvent)(nil),      // 49: whatsgo.engine.MessageReactionEvent
 	(*StickerReactionEvent)(nil),      // 50: whatsgo.engine.StickerReactionEvent
+	(*ChatActionEvent)(nil),           // 51: whatsgo.engine.ChatActionEvent
+	(*StickerReuploadEvent)(nil),      // 52: whatsgo.engine.StickerReuploadEvent
 }
 var file_engine_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -4439,7 +4617,7 @@ func file_engine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_engine_proto_rawDesc), len(file_engine_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   50,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

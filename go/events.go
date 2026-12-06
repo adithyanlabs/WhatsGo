@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/polymorfa/hypermeow/proto/waMmsRetry"
 	"github.com/polymorfa/hypermeow/types"
 	"github.com/polymorfa/hypermeow/types/events"
 )
@@ -101,6 +102,40 @@ func (c *Client) processEvent(evt interface{}) {
 	case *events.Pin:
 		if e.Action != nil {
 			c.cb.OnChatState(c.normJID(e.JID).String(), "pin", e.Action.GetPinned(), e.Timestamp.Unix())
+		}
+
+	case *events.DeleteForMe:
+		if e.MessageID != "" {
+			c.cb.OnChatAction(c.normJID(e.ChatJID).String(), e.MessageID, "delete_message", e.Timestamp.Unix())
+		}
+	case *events.DeleteChat:
+		if !e.FromFullSync {
+			c.cb.OnChatAction(c.normJID(e.JID).String(), "", "delete_chat", e.Timestamp.Unix())
+		}
+	case *events.ClearChat:
+		if !e.FromFullSync {
+			c.cb.OnChatAction(c.normJID(e.JID).String(), "", "clear_chat", e.Timestamp.Unix())
+		}
+	case *events.IdentityChange:
+		if !e.Implicit && e.JID.Server != types.GroupServer {
+			c.cb.OnChatAction(c.normJID(e.JID).String(), "", "identity_changed", e.Timestamp.Unix())
+		}
+	case *events.StickerReupload:
+		for _, r := range e.Results {
+			sticker := r.GetStickerMessage()
+			if r.GetMediaUploadResult() != waMmsRetry.MediaRetryNotification_SUCCESS || sticker == nil {
+				continue
+			}
+			c.cb.OnStickerReupload(sticker.GetURL(), sticker.GetDirectPath(), nonNilStickerBytes(sticker.GetMediaKey()),
+				nonNilStickerBytes(sticker.GetFileEncSHA256()), nonNilStickerBytes(sticker.GetFileSHA256()),
+				int64(sticker.GetFileLength()))
+		}
+	case *events.MediaRetry:
+		if ch, ok := c.mediaRetries.Load(string(e.MessageID)); ok {
+			select {
+			case ch.(chan *events.MediaRetry) <- e:
+			default:
+			}
 		}
 
 	case *events.Receipt:

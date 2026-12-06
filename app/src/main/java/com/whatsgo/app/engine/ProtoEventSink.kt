@@ -61,6 +61,8 @@ interface LegacyLoginCallback {
     fun onMessageEdited(chatJID: String, messageID: String, senderJID: String, fromMe: Boolean, text: String, timestamp: Long)
     fun onMessageReaction(chatJID: String, messageID: String, reactorJID: String, fromMe: Boolean, emoji: String, timestamp: Long)
     fun onStickerReaction(chatJID: String, targetID: String, reactionID: String, reactorJID: String, timestamp: Long, fromMe: Boolean, url: String, directPath: String, mediaKey: ByteArray, fileEncSHA256: ByteArray, fileSHA256: ByteArray, fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long)
+    fun onChatAction(chatJID: String, messageID: String, kind: String, timestamp: Long)
+    fun onStickerReupload(url: String, directPath: String, mediaKey: ByteArray?, fileEncSHA256: ByteArray?, fileSHA256: ByteArray?, fileLength: Long)
     fun onCommitRequest(token: Long)
     fun onEventLost()
 }
@@ -118,6 +120,8 @@ open class NoopLoginCallback : LegacyLoginCallback {
     override fun onMessageEdited(chatJID: String, messageID: String, senderJID: String, fromMe: Boolean, text: String, timestamp: Long) = Unit
     override fun onMessageReaction(chatJID: String, messageID: String, reactorJID: String, fromMe: Boolean, emoji: String, timestamp: Long) = Unit
     override fun onStickerReaction(chatJID: String, targetID: String, reactionID: String, reactorJID: String, timestamp: Long, fromMe: Boolean, url: String, directPath: String, mediaKey: ByteArray, fileEncSHA256: ByteArray, fileSHA256: ByteArray, fileLength: Long, mimetype: String, animated: Boolean, width: Long, height: Long) = Unit
+    override fun onChatAction(chatJID: String, messageID: String, kind: String, timestamp: Long) = Unit
+    override fun onStickerReupload(url: String, directPath: String, mediaKey: ByteArray?, fileEncSHA256: ByteArray?, fileSHA256: ByteArray?, fileLength: Long) = Unit
 }
 
 class ProtoEventSink(private val callback: LegacyLoginCallback, scope: CoroutineScope) : EventSink {
@@ -333,6 +337,14 @@ class ProtoEventSink(private val callback: LegacyLoginCallback, scope: Coroutine
             EventKind.STICKER_REACTION_VALUE -> {
                 val event = StickerReactionEvent.parseFrom(payload)
                 callback.onStickerReaction(event.chatJid, event.targetId, event.reactionId, event.reactorJid, event.timestamp, event.fromMe, event.url, event.directPath, event.mediaKey.toByteArray(), event.fileEncSha256.toByteArray(), event.fileSha256.toByteArray(), event.fileLength, event.mimetype, event.animated, event.width, event.height)
+            }
+            EventKind.CHAT_ACTION_VALUE -> {
+                val event = ChatActionEvent.parseFrom(payload)
+                callback.onChatAction(event.chatJid, event.messageId, event.kind, event.timestamp)
+            }
+            EventKind.STICKER_REUPLOAD_VALUE -> {
+                val event = StickerReuploadEvent.parseFrom(payload)
+                callback.onStickerReupload(event.url, event.directPath, event.mediaKey.toByteArray(), event.fileEncSha256.toByteArray(), event.fileSha256.toByteArray(), event.fileLength)
             }
             else -> Unit
         }
