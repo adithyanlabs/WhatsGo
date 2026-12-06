@@ -23,8 +23,8 @@ class MessageRepository(
     private val db: AppDatabase,
     private val sender: MessageSender,
     private val sentViewOnce: SentViewOnceHandler = SentViewOnceHandler { _, _, commit -> commit(false, null) },
-    /** Called with the chat of each message that went out. */
-    private val onSent: (chatJid: String) -> Unit = {}
+    /** Called with the chat of each message that went out, and the message it quoted, if any. */
+    private val onSent: (chatJid: String, quotedId: String?) -> Unit = { _, _ -> }
 ) {
     fun newLocalId(): String = "local_${UUID.randomUUID()}"
 
@@ -71,7 +71,7 @@ class MessageRepository(
                 // a kept attachment now lives in its own file
                 message.mediaLocalPath?.let { runCatching { File(it).delete() } }
             } else record(keep = false, keptPath = null)
-            onSent(message.chatJid)
+            onSent(message.chatJid, message.quotedId)
             return Result.success(Unit)
         } catch (e: CancellationException) {
             dao.setStatus(message.messageId, "failed")

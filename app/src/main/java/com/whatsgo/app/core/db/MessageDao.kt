@@ -46,6 +46,7 @@ interface MessageDao {
            COALESCE(m.status, 'sent') AS status,
            m.mediaType AS mediaType,
            COALESCE(m.isDeleted, 0) AS isDeleted,
+           m.mediaSeconds AS mediaSeconds,
            (SELECT COUNT(*) FROM messages u
             WHERE u.chatJid = m.chatJid AND u.fromMe = 0 AND u.isRead = 0) AS unread
     FROM chats ch

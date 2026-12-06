@@ -80,5 +80,11 @@ class PendingReceipts(private val store: PendingReceiptsStore) {
 /** Whether replying in a chat sends the read receipts held back while read receipts were off. */
 const val RECEIPTS_ON_REPLY_KEY = "receipts_on_reply"
 
+/** Whether playing a received voice note tells its sender. Off: it is told when you reply to that note. */
+const val PLAYED_RECEIPTS_KEY = "send_played_receipts"
+
+/** Where the voice notes played while [PLAYED_RECEIPTS_KEY] was off wait, among the pending receipts. */
+fun playedScope(chatJid: String) = "played:$chatJid"
+
 /** Statuses are watched without telling their posters; a button sends the view when you choose. */
 const val ANONYMOUS_STATUS_KEY = "anonymous_status_view"

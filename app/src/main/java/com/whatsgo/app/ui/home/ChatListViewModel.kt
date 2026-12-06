@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.home
 
+import com.whatsgo.app.ui.chat.formatClock
 import com.whatsgo.app.core.nameMentions
 import com.whatsgo.app.core.mentionNumbers
 import kotlinx.coroutines.flow.withIndex
@@ -118,7 +119,7 @@ class ChatListViewModel(
                 id = ch.jid,
                 name = ch.name,
                 // a post without a caption is named by its kind
-                lastMessage = s?.let { it.lastMessage.ifBlank { mediaLabel(it.mediaType).orEmpty() } }
+                lastMessage = s?.let { it.lastMessage.ifBlank { mediaLabel(it.mediaType, it.mediaSeconds).orEmpty() } }
                     ?: ch.description.ifBlank { str(R.string.ui_tap_to_view) },
                 previewIcon = icon,
                 timestampMs = (s?.timestamp ?: 0L) * 1000L,
@@ -255,7 +256,7 @@ class ChatListViewModel(
                 if (s.fromMe) str(R.string.ui_you_deleted_this_message) else str(R.string.ui_this_message_was_deleted)
             // the symbol before it already says view once
             viewOnce != null -> str(viewOnce.bubbleLabelRes())
-            else -> mediaLabel(s.mediaType) ?: s.lastMessage
+            else -> mediaLabel(s.mediaType, s.mediaSeconds) ?: s.lastMessage
         }
         val icon = if (s.isDeleted && !antiDeleteEnabled) null else previewIcon(s.mediaType)
         val numbers = mentionNumbers(raw)
@@ -297,10 +298,12 @@ class ChatListViewModel(
         )
     }
 
-    private fun mediaLabel(type: String?): String? = when (type) {
+    private fun mediaLabel(type: String?, seconds: Long? = null): String? = when (type) {
         "image" -> str(R.string.ui_photo)
         "video", "" -> str(R.string.ui_video)
-        "voice" -> str(R.string.ui_voice_message)
+        // a voice note says how long it is: "Voice message (0:08)"
+        "voice" -> seconds?.takeIf { it > 0 }
+            ?.let { str(R.string.ui_voice_message_length, formatClock(it)) } ?: str(R.string.ui_voice_message)
         "audio" -> str(R.string.ui_audio)
         "sticker" -> str(R.string.ui_sticker)
         "document" -> str(R.string.ui_document)

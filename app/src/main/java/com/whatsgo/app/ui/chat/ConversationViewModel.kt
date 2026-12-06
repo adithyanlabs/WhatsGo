@@ -298,6 +298,10 @@ class ConversationViewModel(
     private val stickerDao = db.stickerDao()
     private val recorder = VoiceRecorder(app)
 
+    /** Whether a voice note you played shows it. Off with played receipts: nothing about plays shows then. */
+    val showPlayedByMe: StateFlow<Boolean> = settingsRepo.observeBoolean(com.whatsgo.app.core.PLAYED_RECEIPTS_KEY, true)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     fun observePlayedCount(messageId: String) = db.receiptDao().observePlayedCount(messageId)
 
     fun observeContact(jid: String) = db.contactDao().observeByJid(jid)
@@ -572,6 +576,13 @@ class ConversationViewModel(
         )
     }
 
+    /** Playing someone's voice note marks it played, which their bubble shows and, as set, tells them. */
+    private val clipStarted: (String) -> Unit = { messageId ->
+        val voice = _messages.value.firstOrNull { it.messageId == messageId }
+            ?.takeIf { !it.isMine && it.media?.type == MediaType.VOICE && !it.viewOnce }
+        if (voice != null) viewModelScope.launch { session.voicePlayed(messageId) }
+    }
+
     /** Sticker sounds end with the screen they are on; voice notes and audio files play on. */
     fun stopStickerSound() {
         stickerSoundJob?.cancel()
@@ -580,6 +591,7 @@ class ConversationViewModel(
 
     fun open(chatJid: String) {
         voicePlayer.describe = describePlayback
+        voicePlayer.onClipStarted = clipStarted
         val sameChat = (currentChatJid == chatJid)
         val resumed = !sameChat && lastClosedJid == chatJid
         lastClosedJid = ""
@@ -873,7 +885,7 @@ class ConversationViewModel(
                 quotedMessageId = qid,
                 kind = kind,
                 mediaName = src?.mediaFileName,
-                durationText = src?.mediaSeconds?.let { "%d:%02d".format(it / 60, it % 60) },
+                durationText = src?.mediaSeconds?.let { formatClock(it) },
                 thumbnail = src?.mediaThumbnail,
                 mediaPath = src?.mediaLocalPath?.takeIf { File(it).isFile },
                 senderJid = if (origFromMe == true || (quotedSenderJid != null && isOwnJid(quotedSenderJid))) ""
@@ -896,7 +908,7 @@ class ConversationViewModel(
                 isDownloaded = localMediaPath != null,
                 fileName = mediaFileName,
                 thumbnail = mediaThumbnail,
-                durationText = mediaSeconds?.let { "%d:%02d".format(it / 60, it % 60) },
+                durationText = mediaSeconds?.let { formatClock(it) },
                 waveform = mediaWaveform.takeIf { type == "voice" },
                 mimeType = mediaMimetype,
                 // sent files have no recorded size until read from the local copy
@@ -1066,6 +1078,7 @@ class ConversationViewModel(
         finishRecording(send = false)
         stopStickerSound()
         if (voicePlayer.describe === describePlayback) voicePlayer.describe = null
+        if (voicePlayer.onClipStarted === clipStarted) voicePlayer.onClipStarted = null
         session.closeChannel()
         session.watchPresence(null)
         stopOutgoingTyping()

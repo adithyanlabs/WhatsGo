@@ -38,6 +38,7 @@ internal fun voiceBars(waveform: ByteArray?): List<Float> {
  * seek bar, and the length with the message time underneath. Playback only redraws the waveform.
  *
  * @param playedCount how many people played a sent note; null for a received one.
+ * @param playedByMe you played this received note: it shows the played colour, as a sent one does.
  * @param time the message time and ticks, shown at the end of the length line.
  */
 @Composable
@@ -51,6 +52,7 @@ internal fun VoiceMessagePlayer(
     sendProgress: Int?,
     downloadProgress: Int?,
     playedCount: Int? = null,
+    playedByMe: Boolean = false,
     time: (@Composable () -> Unit)? = null
 ) {
     val busy = sendStatus == MessageStatus.SENDING || sendStatus == MessageStatus.FAILED
@@ -61,7 +63,7 @@ internal fun VoiceMessagePlayer(
 
     val played = MaterialTheme.colorScheme.primary
     val unplayed = contentColor.copy(alpha = 0.45f)
-    val handle = audioAccent(playedCount, played)
+    val handle = audioAccent(if (playedByMe) 1 else playedCount, played)
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         AudioPlayButton(
@@ -106,7 +108,7 @@ internal fun VoiceMessagePlayer(
                 AudioTrailingSlot(
                     showSpeed = playback.active && canSeek, speed = playback.speed,
                     icon = Icons.Filled.Mic, iconLabel = stringResource(R.string.ui_voice_message),
-                    iconTint = audioAccent(playedCount, contentColor), contentColor = contentColor
+                    iconTint = audioAccent(if (playedByMe) 1 else playedCount, contentColor), contentColor = contentColor
                 )
             }
             AudioStatusLine(

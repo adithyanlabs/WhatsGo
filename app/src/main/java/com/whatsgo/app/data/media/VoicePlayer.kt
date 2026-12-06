@@ -1,6 +1,7 @@
 package com.whatsgo.app.data.media
 
 import android.media.MediaPlayer
+import android.os.SystemClock
 import android.media.PlaybackParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,8 +53,21 @@ class VoicePlayer {
     private var speed = 1f
     private var run = 0
 
+    // MediaPlayer's own position is unreliable for some voice notes (on some phones it bounces back
+    // and forth while the sound plays fine), so the playhead runs on the clock from where the clip
+    // started, was last moved to, or last resumed, at the playback speed.
+    private var anchorMs = 0
+    private var anchorAt = 0L
+    private fun anchor(positionMs: Int) {
+        anchorMs = positionMs
+        anchorAt = SystemClock.elapsedRealtime()
+    }
+
     /** Set by the open chat, to say what a clip it starts is. */
     var describe: ((messageId: String) -> PlaybackSource?)? = null
+
+    /** Set by the open chat, called each time a voice note or audio file starts from the beginning. */
+    var onClipStarted: ((messageId: String) -> Unit)? = null
 
     /** A sticker's sound always starts from the beginning, in step with its animation. */
     fun toggleSticker(key: String, path: String) {
@@ -87,6 +101,7 @@ class VoicePlayer {
         if (current.playing) return
         applySpeed(paused)
         paused.start()
+        anchor(current.positionMs)
         mutableState.value = current.copy(playing = true)
         startTicker()
     }
@@ -94,6 +109,7 @@ class VoicePlayer {
     private fun play(messageId: String, path: String, stickerSound: Boolean) {
         stop()
         val nextPlayer = MediaPlayer()
+        speedChanged = false
         try {
             nextPlayer.setDataSource(path)
             nextPlayer.prepare()
@@ -107,7 +123,9 @@ class VoicePlayer {
         player = nextPlayer
         val source = if (stickerSound) null else describe?.invoke(messageId)
         mutableState.value = State(messageId, true, 0, nextPlayer.duration, ++run, speed, source)
+        anchor(0)
         startTicker()
+        if (!stickerSound) onClipStarted?.invoke(messageId)
     }
 
     /** Jump to [fraction] (0..1) of the current clip. Works while playing or paused. */
@@ -117,6 +135,7 @@ class VoicePlayer {
         if (duration <= 0) return
         val target = (fraction.coerceIn(0f, 1f) * duration).toInt()
         runCatching { p.seekTo(target) }
+        anchor(target)
         mutableState.value = mutableState.value.copy(positionMs = target)
     }
 
@@ -128,6 +147,7 @@ class VoicePlayer {
 
     /** 1x -> 1.5x -> 2x -> 1x. */
     fun cycleSpeed() {
+        anchor(mutableState.value.positionMs)
         speed = when {
             speed < 1.25f -> 1.5f
             speed < 1.75f -> 2f
@@ -141,17 +161,23 @@ class VoicePlayer {
     }
 
     private fun applySpeed(p: MediaPlayer) {
+        // Setting playback params, even at 1x, switches some phones' audio path to a time-stretching
+        // one that stutters and reports jumpy positions; a clip at normal speed is left alone.
+        if (speed == 1f && !speedChanged) return
+        speedChanged = true
         runCatching { p.playbackParams = (p.playbackParams ?: PlaybackParams()).setSpeed(speed) }
     }
+    private var speedChanged = false
 
     private fun startTicker() {
         ticker?.cancel()
         ticker = scope.launch {
             while (isActive) {
                 val activePlayer = player ?: break
-                mutableState.value = mutableState.value.copy(
-                    positionMs = runCatching { activePlayer.currentPosition }.getOrDefault(0)
-                )
+                val elapsed = ((SystemClock.elapsedRealtime() - anchorAt) * speed).toInt()
+                val duration = mutableState.value.durationMs
+                val position = (anchorMs + elapsed).let { if (duration > 0) it.coerceAtMost(duration) else it }
+                mutableState.value = mutableState.value.copy(positionMs = position)
                 delay(100)
             }
         }
