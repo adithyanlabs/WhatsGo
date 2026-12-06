@@ -16,6 +16,7 @@ import android.content.ClipData
 import com.whatsgo.app.core.ViewOnceContent
 import com.whatsgo.app.core.ViewOnceKind
 import com.whatsgo.app.core.canSend
+import com.whatsgo.app.core.removed
 import com.whatsgo.app.ui.theme.PredictiveBackLayer
 import com.whatsgo.app.ui.group.GroupInfoScreen
 import androidx.compose.ui.semantics.Role
@@ -248,7 +249,7 @@ fun ConversationScreen(
 
     val liveSubtitle by viewModel.presenceSubtitle.collectAsStateWithLifecycle()
     val channelStatus = channel?.let { stringResource(R.string.ui_channel_x_followers, formatCount(it.subscribers)) }
-    val groupStatus = groupInfo?.let { stringResource(R.string.ui_x_members, it.memberCount) }
+    val groupStatus = groupInfo?.takeUnless { it.removed }?.let { stringResource(R.string.ui_x_members, it.memberCount) }
     val displayStatus = liveSubtitle ?: channelStatus ?: groupStatus ?: ""
     val activeLabels = listOf(
         stringResource(R.string.ui_online), stringResource(R.string.ui_typing), stringResource(R.string.ui_recording_audio)
@@ -527,7 +528,7 @@ fun ConversationScreen(
                                 canInfo = single != null && (single.isMine || single.isDeleted) && liveOk && !isChannel,
                                 canForward = selectedMsgs.isNotEmpty() && liveOk &&
                                         selectedMsgs.all { !it.isDeleted && !it.viewOnce },
-                                canEdit = (!isChannel || canPost) && !blocked && !(isGroup && groupInfo?.canSend == false) &&
+                                canEdit = (!isChannel || canPost) && !blocked && !(isGroup && (groupInfo?.canSend == false || groupInfo?.removed == true)) &&
                                         !recording && single?.canEdit == true &&
                                         System.currentTimeMillis() / 1000 - single.timestamp <= editWindowSec(chatJid),
                                 onEdit = { single?.let(viewModel::startEdit) },
@@ -630,8 +631,10 @@ fun ConversationScreen(
                                     .show()
                             }
                         }
+                    } else if (isGroup && groupInfo?.removed == true) {
+                        Notice(stringResource(R.string.ui_not_in_group))
                     } else if (isGroup && groupInfo?.canSend == false) {
-                        AdminsOnlyBar()
+                        Notice(stringResource(R.string.ui_only_admins_can_send))
                     } else {
                         MessageInput(
                             allowViewOnce = !isChannel,
@@ -657,7 +660,7 @@ fun ConversationScreen(
                             onStickerEdit = { sticker -> editSticker { viewModel.panelStickerToEdit(sticker) } },
                             replyingTo = replyingTo,
                             onDismissReply = { viewModel.setReplyingTo(null) },
-                            mentionCandidates = if (isGroup) groupInfo?.members.orEmpty() else emptyList(),
+                            mentionCandidates = if (isGroup && groupInfo?.removed != true) groupInfo?.members.orEmpty() else emptyList(),
                             onMention = viewModel::addMention,
                             isRecording = recording,
                             recordSeconds = recordSeconds,
@@ -733,7 +736,7 @@ fun ConversationScreen(
                 // one message held: offer quick reactions above the list
                 val reactable = selectedMsgs.singleOrNull()?.takeIf {
                     !isChannel && !blocked && !it.isDeleted && !it.isSystem && !it.viewOnce &&
-                        !it.messageId.startsWith("local_") && !(isGroup && groupInfo?.canSend == false)
+                        !it.messageId.startsWith("local_") && !(isGroup && (groupInfo?.canSend == false || groupInfo?.removed == true))
                 }
                 // kept after deselecting, so the bar leaves from where it was
                 var lastReactable by remember { mutableStateOf(reactable) }
@@ -1203,10 +1206,10 @@ fun ConversationScreen(
 
 /** Shown instead of the composer in a group where only admins can send. */
 @Composable
-private fun AdminsOnlyBar() {
+private fun Notice(text: String) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
         Text(
-            stringResource(R.string.ui_only_admins_can_send),
+            text,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
