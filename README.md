@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <sub>Android 7.0+ · ARM64 · Early alpha</sub>
+  <sub>Android 7.0+ · ARM · Early alpha</sub>
 </p>
 
 <p align="center">
@@ -78,12 +78,12 @@ Download APKs from this repository. SHA-256 checksums are included with releases
 ### Requirements
 
 - Android 7.0 or newer.
-- A 64-bit ARM (`arm64-v8a`) Android device.
+- An ARM (`armeabi-v7a` or `arm64-v8a`) Android device.
 - An existing WhatsApp account.
 
 ### Getting started
 
-1. Download `WhatsGo.apk` from a versioned release.
+1. Download `WhatsGo.apk` from a versioned release, or `WhatsGo_armv7.apk` for a 32-bit device.
 2. Install the APK. Android may ask you to allow installation from your browser or file manager.
 3. Open WhatsGo and follow the account-linking instructions shown in the app.
 4. Complete the linking process using **Linked devices** in your official WhatsApp app.
@@ -125,14 +125,15 @@ The build script applies the fixes in `go/patches` to a copy of the WhatsApp lib
 ```bash
 git clone https://github.com/adithyanlabs/WhatsGo.git
 cd WhatsGo
-tools/build_engine.sh -target=android/arm64 -androidapi 24 -o ../app/libs/engine.aar
+tools/build_engine.sh -target=android/arm,android/arm64 -androidapi 24 -o ../app/libs/engine.aar
 ./gradlew assembleDebug
 ```
 
 APK:
 
 ```text
-app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
 ```
 
 </details>

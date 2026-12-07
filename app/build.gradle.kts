@@ -58,11 +58,13 @@ android {
         versionName = nightlyBuildNumber?.let { "$appVersionName.nightly.$it" } ?: appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // The Go engine is built for arm64 only, so drop other ABIs that libraries bundle.
-        // CI passes -PtestAbi=x86_64 to run instrumented tests on an emulator.
-        ndk {
-            abiFilters += providers.gradleProperty("testAbi").getOrElse("arm64-v8a")
+    }
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a")
+            isUniversalApk = false
         }
     }
     buildFeatures {

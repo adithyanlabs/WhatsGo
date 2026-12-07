@@ -63,7 +63,7 @@ jobs:
           GOTOOLCHAIN=local go build ./...
           GOTOOLCHAIN=local ../tools/build_engine.sh \
             -v \
-            -target=android/arm64 \
+            -target=android/arm,android/arm64 \
             -androidapi 24 \
             -o ../app/libs/engine.aar
 
@@ -97,8 +97,9 @@ jobs:
           ./gradlew --no-daemon --no-configuration-cache \
             -PappVersionCode="$((run + 100))" \
             testDebugUnitTest lintDebug assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/WhatsGo.apk"
-          (cd "$RUNNER_TEMP" && sha256sum WhatsGo.apk > SHA256SUMS)
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$RUNNER_TEMP/WhatsGo.apk"
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "$RUNNER_TEMP/WhatsGo_armv7.apk"
+          (cd "$RUNNER_TEMP" && sha256sum WhatsGo.apk WhatsGo_armv7.apk > SHA256SUMS)
 
       - name: Publish the release
         env:
@@ -111,7 +112,7 @@ jobs:
             # Replace the files of an existing release, and move its tag so it matches the source.
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/v$version" \
               -f sha="$GITHUB_SHA" -F force=true >/dev/null
-            gh release upload "v$version" "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/SHA256SUMS" --clobber
+            gh release upload "v$version" "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/WhatsGo_armv7.apk" "$RUNNER_TEMP/SHA256SUMS" --clobber
           else
             # only the nightly channel is marked as a pre-release
             # written notes also show in the app's update dialog
@@ -120,7 +121,7 @@ jobs:
               notes=(--notes-file "docs/release-notes/v$version.md")
             fi
             gh release create "v$version" \
-              "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/SHA256SUMS" \
+              "$RUNNER_TEMP/WhatsGo.apk" "$RUNNER_TEMP/WhatsGo_armv7.apk" "$RUNNER_TEMP/SHA256SUMS" \
               --target "$GITHUB_SHA" \
               --title "WhatsGo v$version" \
               "${notes[@]}"

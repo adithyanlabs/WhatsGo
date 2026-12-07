@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Android engine with the patches in go/patches applied to a copy of the WhatsApp
 # library. Arguments are passed to "gomobile bind", for example:
-#   tools/build_engine.sh -target=android/arm64 -androidapi 24 -o ../app/libs/engine.aar
+#   tools/build_engine.sh -target=android/arm,android/arm64 -androidapi 24 -o ../app/libs/engine.aar
 # Paths are relative to go/. go.mod and go.sum are left as they were.
 set -euo pipefail
 

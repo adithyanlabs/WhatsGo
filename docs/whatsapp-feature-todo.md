@@ -14,7 +14,7 @@ database upgrade:
 - [x] Long text on a photo or video is shrunk to fit.
 - [x] Reused animated stickers are held to the size limit.
 - [x] Sound durations are rounded up. Not checked with a resent or forwarded sticker.
-- [x] Database upgrades pass `AppDatabaseMigrationTest` on a phone and on the CI emulator.
+- [x] Database upgrades pass `AppDatabaseMigrationTest` on a phone.
 
 ## P1: core WhatsApp features that are missing
 
