@@ -34,17 +34,21 @@ internal object PushFetch {
         wakeLock?.takeIf { it.isHeld }?.release()
     }
 
+    suspend fun fetch(context: Context, pn: String): Boolean {
+        val started = SystemClock.elapsedRealtime()
+        fun elapsed() = SystemClock.elapsedRealtime() - started
+        return runCatching {
+            val session = getSession(context)
+            if (session.isLoggedIn()) session.fetchOnPush(pn) else 0L
+        }
+            .onSuccess { PushLog.write(context, "fetch done: messages=$it ms=${elapsed()}") }
+            .onFailure { PushLog.write(context, "fetch failed: ms=${elapsed()} ${it.message}") }
+            .isSuccess
+    }
+
     fun start(context: Context, pn: String, limitMillis: Long? = null, done: suspend () -> Unit) {
         val work = scope.launch {
-            val started = SystemClock.elapsedRealtime()
-            fun elapsed() = SystemClock.elapsedRealtime() - started
-            runCatching {
-                val session = getSession(context)
-                check(session.isLoggedIn()) { "not linked" }
-                session.fetchOnPush(pn)
-            }
-                .onSuccess { PushLog.write(context, "fetch done: messages=$it ms=${elapsed()}") }
-                .onFailure { PushLog.write(context, "fetch failed: ms=${elapsed()} ${it.message}") }
+            if (fetch(context, pn)) PushRetry.cancel(context) else PushRetry.schedule(context)
             letSleep()
         }
         scope.launch {

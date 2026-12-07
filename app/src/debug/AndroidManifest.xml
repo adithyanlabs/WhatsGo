@@ -11,6 +11,10 @@
         <service
             android:name=".push.PushFetchService"
             android:exported="false" />
+        <service
+            android:name=".push.PushRetryJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver
             android:name=".push.PushReceiver"
             android:exported="true"

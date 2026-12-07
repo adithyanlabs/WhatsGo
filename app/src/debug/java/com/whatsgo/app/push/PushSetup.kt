@@ -2,7 +2,6 @@ package com.whatsgo.app.push
 
 import android.content.Context
 import android.os.Bundle
-import android.util.Log
 import android.widget.Toast
 import com.whatsgo.app.R
 import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
@@ -70,6 +69,7 @@ object PushSetup {
     fun disable(context: Context) = run(context.applicationContext) { app ->
         val wasEnabled = isEnabled(app)
         prefs(app).edit().clear().apply()
+        PushRetry.cancel(app)
         SettingsRepository(app).setBoolean(PUSH_MESSAGES_KEY, false)
         if (wasEnabled) unregister(app)
     }
@@ -84,6 +84,7 @@ object PushSetup {
         val app = context.applicationContext
         val wasEnabled = isEnabled(app)
         prefs(app).edit().clear().commit()
+        PushRetry.cancel(app)
         if (wasEnabled) run(app) { unregister(it) }
     }
 
@@ -106,12 +107,20 @@ object PushSetup {
         withTimeout(CONNECT_TIMEOUT_MILLIS) { session.connectionState.first { it.state == "connected" } }
         session.registerPushToken(token)
         prefs.edit().putString(TOKEN_HASH, hash).putLong(UPLOADED_AT, System.currentTimeMillis()).apply()
-        Log.i(PUSH_TAG, "token registered with WhatsApp")
+        PushLog.write(context, "token registered with WhatsApp")
     }
 
     private suspend fun unregister(context: Context) {
         runCatching { ask(context, delete = true) }
-            .onFailure { Log.w(PUSH_TAG, "push unregister failed: ${it.message}") }
+            .onSuccess { reply ->
+                val error = reply.getString("error")
+                PushLog.write(
+                    context,
+                    if (error != null) "token deletion refused: $error"
+                    else "token deletion returned no error: reply=${reply.keySet().sorted()}"
+                )
+            }
+            .onFailure { PushLog.write(context, "token deletion failed: ${it.message}") }
     }
 
     private suspend fun ask(context: Context, delete: Boolean): Bundle {

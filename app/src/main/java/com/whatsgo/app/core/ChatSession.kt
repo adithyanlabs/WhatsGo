@@ -74,6 +74,7 @@ import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
 import com.whatsgo.app.core.background.PUSH_MESSAGES_KEY
 import com.whatsgo.app.push.PushSetup
 import com.whatsgo.app.core.background.MessageNotifications
+import com.whatsgo.app.core.db.UnreadMessageRef
 import com.whatsgo.app.core.HistorySyncService
 import com.whatsgo.app.data.SettingsRepository
 import com.whatsgo.app.data.keepingLocalState
@@ -1428,9 +1429,13 @@ class ChatSession(
             val title = db.contactDao().getName(chat)?.takeIf { it.isNotBlank() }
                 ?: if (group) appContext.getString(R.string.app_name) else sender
             val body = notificationBody(message)
-            MessageNotifications.show(appContext, chat, title, if (group) "$sender: $body" else body)
+            val picture = savedPicture(chat) ?: if (group) savedPicture(message.senderJid) else null
+            MessageNotifications.show(appContext, chat, title, if (group) "$sender: $body" else body, picture)
         }
     }
+
+    private suspend fun savedPicture(jid: String): String? =
+        db.contactDao().getByJid(jid)?.avatarPath?.takeIf { File(it).exists() }
 
     /** What a notification says. View-once content is never shown in it. */
     private fun notificationBody(message: MessageEntity): String {
@@ -1704,16 +1709,60 @@ class ChatSession(
     private val pushMutex = Mutex()
     private val pushSyncing = AtomicBoolean(false)
 
-    suspend fun fetchOnPush(pn: String): Long = pushMutex.withLock {
+    suspend fun fetchOnPush(pn: String): Long = onPushConnection(pn) { it.getOrThrow() }
+
+    suspend fun replyFromNotification(chatJid: String, text: String): Boolean {
+        val unread = markReadLocally(chatJid)
+        return onPushConnection("") {
+            tellRead(chatJid, unread)
+            messageRepository.inOrder(chatJid) {
+                messageRepository.send(
+                    MessageEntity(
+                        messageId = messageRepository.newLocalId(), chatJid = chatJid, senderJid = client.getOwnJID(),
+                        text = text, timestamp = nowSec(), fromMe = true, isRead = true, status = "sending"
+                    )
+                )
+            }.isSuccess
+        }
+    }
+
+    suspend fun markReadFromNotification(chatJid: String) {
+        val unread = markReadLocally(chatJid)
+        onPushConnection("") { tellRead(chatJid, unread) }
+    }
+
+    private suspend fun markReadLocally(chatJid: String) = db.withTransaction {
+        val unread = db.messageDao().getUnreadIncoming(chatJid)
+        if (unread.isNotEmpty()) db.messageDao().markReadByIds(chatJid, unread.map { it.messageId })
+        unread
+    }
+
+    private suspend fun tellRead(chatJid: String, unread: List<UnreadMessageRef>) {
+        if (!settingsRepo.getBoolean("read_receipts", true)) {
+            pendingReceipts.add(chatJid, unread.map { PendingReceipts.Entry(it.messageId, it.senderJid) })
+            return
+        }
+        sendPendingChatReceipts(chatJid)
+        unread.groupBy { it.senderJid }.forEach { (sender, refs) ->
+            if (!markChatReadOnServer(chatJid, refs.map { it.messageId }, sender)) {
+                pendingReceipts.add(chatJid, refs.map { PendingReceipts.Entry(it.messageId, it.senderJid) })
+            }
+        }
+    }
+
+    private suspend fun <T> onPushConnection(pn: String, work: suspend (Result<Long>) -> T): T = pushMutex.withLock {
         withContext(Dispatchers.IO) {
             pushSyncing.set(true)
             try {
-                client.setBrowserLogin(settingsRepo.getBoolean(BROWSER_LOGIN_KEY))
-                client.setCallsEnabled(settingsRepo.getBoolean(CALLS_ENABLED_KEY))
-                client.syncForPush(pn)
+                work(runCatching {
+                    client.setBrowserLogin(settingsRepo.getBoolean(BROWSER_LOGIN_KEY))
+                    client.setCallsEnabled(settingsRepo.getBoolean(CALLS_ENABLED_KEY))
+                    client.syncForPush(pn)
+                })
             } finally {
-                releasePushConnection()
+                val released = releasePushConnection()
                 pushSyncing.set(false)
+                if (!released) schedulePushIdle()
             }
         }
     }
