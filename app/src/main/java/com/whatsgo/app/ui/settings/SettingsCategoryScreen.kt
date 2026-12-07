@@ -14,6 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
 import com.whatsgo.app.core.background.ConnectionService
+import com.whatsgo.app.core.background.PUSH_MESSAGES_KEY
+import com.whatsgo.app.push.PushSetup
 import com.whatsgo.app.core.VIEW_ONCE_UNLIMITED_KEY
 import com.whatsgo.app.ui.calls.BrowserLoginNoticeDialog
 import com.whatsgo.app.ui.calls.CallsNoticeDialog
@@ -110,8 +112,17 @@ fun SettingsCategoryContent(
                                         if (Build.VERSION.SDK_INT >= 33) {
                                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         }
+                                        PushSetup.disable(context)
                                         ConnectionService.start(context)
                                     } else ConnectionService.stop(context)
+                                }
+                                def.id == PUSH_MESSAGES_KEY -> {
+                                    if (on) {
+                                        if (Build.VERSION.SDK_INT >= 33) {
+                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        PushSetup.enable(context)
+                                    } else PushSetup.disable(context)
                                 }
                                 on && def.id == MEDIA_VISIBILITY_KEY ->
                                     withGalleryAccess { viewModel.setToggle(def.id, true) }

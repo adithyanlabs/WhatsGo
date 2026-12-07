@@ -87,6 +87,11 @@ object SettingsRegistry {
             icon = Icons.Filled.Notifications, categoryId = "chat", defaultValue = false
         ),
         SettingDefinition(
+            id = com.whatsgo.app.core.background.PUSH_MESSAGES_KEY, type = SettingType.TOGGLE,
+            title = R.string.push_setting, subtitle = R.string.push_setting_body,
+            icon = Icons.Filled.NotificationsActive, categoryId = "chat", defaultValue = false
+        ),
+        SettingDefinition(
             id = "anti_delete_messages", type = SettingType.TOGGLE, title = R.string.ui_keep_deleted_messages,
             subtitle = R.string.ui_keep_message_content_visible_and_mark,
             icon = Icons.Filled.DeleteOutline, categoryId = "chat", defaultValue = false
@@ -141,7 +146,10 @@ object SettingsRegistry {
     )
 
     fun settingsFor(categoryId: String): List<SettingDefinition> =
-        all.filter { it.categoryId == categoryId }
+        all.filter {
+            it.categoryId == categoryId &&
+                (com.whatsgo.app.push.PushSetup.supported || it.id != com.whatsgo.app.core.background.PUSH_MESSAGES_KEY)
+        }
 
     fun categoryById(id: String): SettingsCategory? =
         categories.firstOrNull { it.id == id }

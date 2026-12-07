@@ -1286,6 +1286,10 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="background_setting_body">Stay connected when closed. Uses more battery.</string>
     <string name="background_channel">Background connection</string>
     <string name="background_running">Waiting for messages</string>
+    <string name="push_setting">Push notifications (experimental)</string>
+    <string name="push_setting_body">Google wakes the app for new messages. Calls may not ring.</string>
+    <string name="push_setting_up">Setting up push notifications…</string>
+    <string name="push_setup_failed">Could not set up push notifications</string>
     <string name="notification_video">Video</string>
     <string name="notification_audio">Voice message</string>
     <string name="notification_sticker">Sticker</string>

@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         updatePresence(available = true)
         lifecycleScope.launch { com.whatsgo.app.core.background.ConnectionService.startIfEnabled(applicationContext) }
+        com.whatsgo.app.push.PushSetup.refresh(applicationContext)
     }
 
     override fun onStop() {

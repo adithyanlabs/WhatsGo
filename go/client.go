@@ -101,6 +101,7 @@ type Client struct {
 	calls              sync.Map
 	callsEnabled       atomic.Bool
 	browserLogin       atomic.Bool
+	pushReason         atomic.Bool
 	closeOnce          sync.Once
 	closed             atomic.Bool
 	ctx                context.Context

@@ -71,6 +71,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
+import com.whatsgo.app.core.background.PUSH_MESSAGES_KEY
+import com.whatsgo.app.push.PushSetup
 import com.whatsgo.app.core.background.MessageNotifications
 import com.whatsgo.app.core.HistorySyncService
 import com.whatsgo.app.data.SettingsRepository
@@ -150,6 +152,8 @@ private const val OLDER_PAGE = 50
 const val FORWARDED_LABEL_KEY = "forwarded_label"
 
 enum class StickerReactResult { SENT, FULL, FAILED }
+
+private const val PUSH_IDLE_MILLIS = 5_000L
 
 /** How many sticker reactions WhatsApp allows on one message. */
 private const val MAX_STICKER_REACTIONS = 10
@@ -414,7 +418,7 @@ class ChatSession(
             HistorySyncService.markConnected()
             refreshPresence()
             savePendingViewOnce()
-            if (fetchStarted.compareAndSet(false, true)) {
+            if (!pushSyncing.get() && fetchStarted.compareAndSet(false, true)) {
                 runPostConnectTasks()
                 scope.launch {
                     if (db.stickerDao().hasFavoritesMissingHash()) {
@@ -487,7 +491,7 @@ class ChatSession(
         }
 
         override fun onOfflineSyncPreview(total: Long, messages: Long, notifications: Long, receipts: Long) {
-            HistorySyncService.startOffline(appContext, messages.toInt())
+            if (!pushSyncing.get()) HistorySyncService.startOffline(appContext, messages.toInt())
         }
 
         override fun onOfflineSyncCompleted(count: Long) {
@@ -864,6 +868,7 @@ class ChatSession(
                 withContext(Dispatchers.IO) { runCatching { client.setBrowserLogin(on) } }
             }
         }
+        scope.launch { settingsRepo.observeBoolean(PUSH_MESSAGES_KEY, false).collect(::setPushMode) }
         scope.launch { settingsRepo.observeBoolean(FAKE_VOICE_SECONDS_KEY, false).collect { fakeVoiceOn = it } }
         scope.launch {
             settingsRepo.observeString(FAKE_VOICE_SECONDS_VALUE_KEY, "").collect { fakeVoiceSeconds = parseFakeVoiceSeconds(it) }
@@ -947,7 +952,7 @@ class ChatSession(
                                 flush(batch); flushStatuses(statuses); flushContacts(contacts)
                                 applyHistory(history)
                                 HistorySyncService.finishOffline()
-                                scope.launch { syncGroupNames() }
+                                if (!pushSyncing.get()) scope.launch { syncGroupNames() }
                             }
                             is Op.Revoke -> {
                                 flush(batch)
@@ -1407,7 +1412,10 @@ class ChatSession(
     }
 
     private suspend fun notifyArrived(arrived: List<Pair<MessageEntity, String>>) {
-        if (arrived.isEmpty() || appForeground.get() || !settingsRepo.getBoolean(BACKGROUND_MESSAGES_KEY)) return
+        if (arrived.isEmpty() || appForeground.get()) return
+        if (!pushSyncing.get() && !settingsRepo.getBoolean(BACKGROUND_MESSAGES_KEY) &&
+            !settingsRepo.getBoolean(PUSH_MESSAGES_KEY)
+        ) return
         val oldest = nowSec() - 24 * 60 * 60
         for ((message, pushName) in arrived.sortedBy { it.first.timestamp }) {
             val chat = message.chatJid
@@ -1678,6 +1686,7 @@ class ChatSession(
                     check(appContext.getSharedPreferences("whatsgo_profile_edits", Context.MODE_PRIVATE).edit().clear().commit())
                 },
                 "settings" to { settingsRepo.clearAll() },
+                "push registration" to { PushSetup.forget(appContext) },
                 onFailure = { name, e -> Log.e("ChatSession", "logout could not clear $name", e) }
             )
             if (failed.isNotEmpty()) markWipePending(appContext)
@@ -1690,6 +1699,57 @@ class ChatSession(
     }
 
     fun disconnect() = client.disconnect()
+    fun registerPushToken(token: String) = client.registerPushToken(token)
+
+    private val pushMutex = Mutex()
+    private val pushSyncing = AtomicBoolean(false)
+
+    suspend fun fetchOnPush(pn: String): Long = pushMutex.withLock {
+        withContext(Dispatchers.IO) {
+            pushSyncing.set(true)
+            try {
+                client.setBrowserLogin(settingsRepo.getBoolean(BROWSER_LOGIN_KEY))
+                client.setCallsEnabled(settingsRepo.getBoolean(CALLS_ENABLED_KEY))
+                client.syncForPush(pn)
+            } finally {
+                releasePushConnection()
+                pushSyncing.set(false)
+            }
+        }
+    }
+
+    @Synchronized
+    private fun releasePushConnection(): Boolean {
+        val inUse = appForeground.get() || stayConnected || _uploadProgress.value.isNotEmpty() ||
+            com.whatsgo.app.core.call.CallManager.state.value != null
+        if (inUse) {
+            if (connected.get() && fetchStarted.compareAndSet(false, true)) runPostConnectTasks()
+            return false
+        }
+        client.disconnect()
+        connected.set(false)
+        presenceOnline.set(false)
+        subscribed.clear()
+        _connectionState.value = EngineConnectionState("disconnected")
+        return true
+    }
+
+    private var pushMode = false
+    private var pushIdleJob: Job? = null
+
+    @Synchronized
+    private fun setPushMode(on: Boolean) {
+        pushMode = on
+        schedulePushIdle()
+    }
+
+    @Synchronized
+    private fun schedulePushIdle() {
+        pushIdleJob?.cancel()
+        pushIdleJob = if (!pushMode || appForeground.get() || stayConnected) null else scope.launch {
+            do delay(PUSH_IDLE_MILLIS) while (pushSyncing.get() || !releasePushConnection())
+        }
+    }
 
     fun ownPhone(): String = client.getOwnPhone()
     fun ownName(): String = client.getOwnName()
@@ -1849,6 +1909,7 @@ class ChatSession(
         if (foreground) MessageNotifications.cancelAll(appContext)
         restartReconnect()
         refreshPresence()
+        schedulePushIdle()
     }
 
     private var stayConnected = false
@@ -1858,6 +1919,7 @@ class ChatSession(
     fun setStayConnected(stay: Boolean) {
         stayConnected = stay
         restartReconnect()
+        schedulePushIdle()
     }
 
     @Synchronized
