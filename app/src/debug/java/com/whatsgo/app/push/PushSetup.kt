@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
-import com.google.android.gms.cloudmessaging.Rpc
 import com.whatsgo.app.R
 import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
 import com.whatsgo.app.core.background.ConnectionService
@@ -13,14 +12,11 @@ import com.whatsgo.app.data.SettingsRepository
 import com.whatsgo.app.session.getSession
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -33,7 +29,6 @@ private const val ENABLED = "enabled"
 private const val TOKEN_HASH = "token_hash"
 private const val UPLOADED_AT = "uploaded_at"
 private const val UPLOAD_INTERVAL_MILLIS = 24 * 60 * 60 * 1000L
-private const val GOOGLE_TIMEOUT_MILLIS = 30_000L
 private const val CONNECT_TIMEOUT_MILLIS = 60_000L
 
 object PushSetup {
@@ -126,13 +121,6 @@ object PushSetup {
             putString("scope", "GCM")
             if (delete) putString("delete", "1")
         }
-        return withTimeout(GOOGLE_TIMEOUT_MILLIS) {
-            suspendCancellableCoroutine { waiting ->
-                Rpc(context).send(request).addOnCompleteListener { task ->
-                    val failure = task.exception
-                    if (failure == null) waiting.resume(task.result) else waiting.resumeWithException(failure)
-                }
-            }
-        }
+        return PlayServicesRegistration.send(context, request)
     }
 }
