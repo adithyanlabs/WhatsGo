@@ -1,5 +1,8 @@
 package com.whatsgo.app
 
+import com.whatsgo.app.core.background.ACTION_OPEN_CHAT
+import com.whatsgo.app.core.background.EXTRA_CHAT
+import com.whatsgo.app.ui.navigation.ChatOpenRequests
 import com.whatsgo.app.core.problemMessage
 import kotlinx.coroutines.withContext
 import com.whatsgo.app.core.crash.shareCrashLog
@@ -155,6 +158,7 @@ class MainActivity : ComponentActivity() {
         }
         handleCallIntent(intent)
         handleInstallIntent(intent)
+        if (savedInstanceState == null) handleChatIntent(intent)
         lifecycleScope.launch(Dispatchers.Default) { PhoneFormatter.warmUp(applicationContext) }
         openSession(themeViewModel)
     }
@@ -290,6 +294,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleInstallIntent(intent)
         handleCallIntent(intent)
+        handleChatIntent(intent)
+    }
+
+    private fun handleChatIntent(i: Intent?) {
+        if (i?.action != ACTION_OPEN_CHAT || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        ChatOpenRequests.chat.value = i.getStringExtra(EXTRA_CHAT)
     }
 
     /** Tapping the call notification brings the full call UI back. */

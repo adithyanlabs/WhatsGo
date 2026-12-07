@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal const val ACTION_OPEN_CHAT = "com.whatsgo.app.notification.OPEN_CHAT"
 internal const val ACTION_REPLY = "com.whatsgo.app.notification.REPLY"
 internal const val ACTION_MARK_READ = "com.whatsgo.app.notification.MARK_READ"
 internal const val EXTRA_CHAT = "chat"

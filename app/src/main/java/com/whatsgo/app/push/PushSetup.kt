@@ -3,6 +3,7 @@ package com.whatsgo.app.push
 import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
+import com.whatsgo.app.BuildConfig
 import com.whatsgo.app.R
 import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
 import com.whatsgo.app.core.background.ConnectionService
@@ -31,7 +32,7 @@ private const val UPLOAD_INTERVAL_MILLIS = 24 * 60 * 60 * 1000L
 private const val CONNECT_TIMEOUT_MILLIS = 60_000L
 
 object PushSetup {
-    const val supported = true
+    val supported = BuildConfig.DEBUG || BuildConfig.VERSION_NAME.contains("nightly")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -39,7 +40,7 @@ object PushSetup {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    internal fun isEnabled(context: Context) = prefs(context).getBoolean(ENABLED, false)
+    internal fun isEnabled(context: Context) = supported && prefs(context).getBoolean(ENABLED, false)
 
     fun enable(context: Context) {
         if (!enabling.compareAndSet(false, true)) return

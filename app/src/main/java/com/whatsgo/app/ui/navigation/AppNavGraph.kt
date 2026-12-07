@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.navigation
 
+import com.whatsgo.app.session.getSession
 import com.whatsgo.app.ui.updates.statusPerson
 import com.whatsgo.app.di.appContainer
 import androidx.compose.ui.platform.LocalContext
@@ -147,6 +148,16 @@ fun AppNavGraph(themeViewModel: ThemeViewModel) {
                     onCall = { jid, name, avatar, video -> statusSender = null; startCall(jid, name, avatar, video) })
             }
         }
+    }
+    val requestedChat by ChatOpenRequests.chat.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedChat) {
+        val jid = requestedChat ?: return@LaunchedEffect
+        getSession(appContext).openableChat(jid)?.let { chat ->
+            statusSender = null
+            openChat = chat
+            nav.popBackStack(HomeRoute, inclusive = false)
+        }
+        ChatOpenRequests.chat.value = null
     }
     CallOverlay(onOpenChat = { jid, name, avatar ->
         val clean = jid.replace(Regex(":\\d+@"), "@")

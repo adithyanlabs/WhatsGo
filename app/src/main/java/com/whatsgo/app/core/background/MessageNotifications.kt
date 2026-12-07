@@ -49,7 +49,13 @@ object MessageNotifications {
         lines.addLast(line)
         while (lines.size > MAX_LINES) lines.removeFirst()
         val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+            context, 0,
+            Intent(context, MainActivity::class.java)
+                .setAction(ACTION_OPEN_CHAT)
+                .setData(Uri.fromParts("chat", chatJid, null))
+                .putExtra(EXTRA_CHAT, chatJid)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val picture = picturePath?.let(::roundPicture)
         NotificationManagerCompat.from(context).notify(
@@ -141,6 +147,8 @@ object MessageNotifications {
 
     @Synchronized
     fun cancelAll(context: Context) {
-        chats.keys.toList().forEach { cancel(context, it) }
+        chats.clear()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications.filter { it.id == ID }.forEach { manager.cancel(it.tag, ID) }
     }
 }

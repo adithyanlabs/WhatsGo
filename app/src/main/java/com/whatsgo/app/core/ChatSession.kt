@@ -74,6 +74,7 @@ import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
 import com.whatsgo.app.core.background.PUSH_MESSAGES_KEY
 import com.whatsgo.app.push.PushSetup
 import com.whatsgo.app.core.background.MessageNotifications
+import com.whatsgo.app.ui.home.OpenChat
 import com.whatsgo.app.core.db.UnreadMessageRef
 import com.whatsgo.app.core.HistorySyncService
 import com.whatsgo.app.data.SettingsRepository
@@ -1421,7 +1422,7 @@ class ChatSession(
         for ((message, pushName) in arrived.sortedBy { it.first.timestamp }) {
             val chat = message.chatJid
             if (message.timestamp < oldest || chat.endsWith("@newsletter") || chat.endsWith("@broadcast") ||
-                message.mediaType == "system"
+                message.mediaType == "system" || db.chatStateDao().isArchived(chat)
             ) continue
             val sender = db.contactDao().getName(message.senderJid)?.takeIf { it.isNotBlank() }
                 ?: pushName.ifBlank { message.senderJid.substringBefore('@') }
@@ -1432,6 +1433,14 @@ class ChatSession(
             val picture = savedPicture(chat) ?: if (group) savedPicture(message.senderJid) else null
             MessageNotifications.show(appContext, chat, title, if (group) "$sender: $body" else body, picture)
         }
+    }
+
+    suspend fun openableChat(jid: String): OpenChat? = withContext(Dispatchers.IO) {
+        if (!db.messageDao().hasChat(jid)) return@withContext null
+        val name = db.contactDao().getName(jid)?.takeIf { it.isNotBlank() }
+            ?: if (jid.endsWith("@g.us")) appContext.getString(R.string.app_name)
+            else PhoneFormatter.format(appContext, jid)
+        OpenChat(jid, name, savedPicture(jid))
     }
 
     private suspend fun savedPicture(jid: String): String? =
@@ -1788,7 +1797,7 @@ class ChatSession(
 
     @Synchronized
     private fun setPushMode(on: Boolean) {
-        pushMode = on
+        pushMode = on && PushSetup.supported
         schedulePushIdle()
     }
 
