@@ -281,15 +281,36 @@ internal class VoicemailTaker(
     private val beepEnabled: Boolean = true,
     private val includeGreeting: Boolean = true
 ) {
-    private val data = ByteArrayOutputStream()
+    private val data = Any()
+    private var mix = ByteArray(0)
+    private var callerPos = 0
+    private var ourPos = if (recordFromAnswer) Wav.RATE * 2 * 400 / 1000 else 0
+    private var callerBytes = 0
     private val maxBytes = Wav.RATE * 2 * maxSec
-    @Volatile private var greetingBytes = 0
     @Volatile private var recording = recordFromAnswer
     private var job: Job? = null
 
+    private fun addAt(pos: Int, pcm: ByteArray) {
+        val end = pos + pcm.size
+        if (mix.size < end) mix = mix.copyOf(maxOf(end, mix.size * 2))
+        val src = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        val dst = ByteBuffer.wrap(mix).order(ByteOrder.LITTLE_ENDIAN)
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val sum = dst.getShort(pos + i) + src.getShort(i)
+            dst.putShort(pos + i, sum.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+            i += 2
+        }
+    }
+
     fun onFrame(pcm: ByteArray) {
         if (!recording) return
-        synchronized(data) { if (data.size() < maxBytes + greetingBytes) data.write(pcm) }
+        synchronized(data) {
+            if (callerBytes >= maxBytes) return
+            addAt(callerPos, pcm)
+            callerPos += pcm.size
+            callerBytes += pcm.size
+        }
     }
 
     fun start(scope: CoroutineScope, onLimit: () -> Unit) {
@@ -309,7 +330,7 @@ internal class VoicemailTaker(
                 while (i < pcm.size && isActive) {
                     val frame = ByteArray(frameBytes)
                     System.arraycopy(pcm, i, frame, 0, minOf(frameBytes, pcm.size - i))
-                    if (includeGreeting && !recording) synchronized(data) { data.write(frame) }
+                    if (includeGreeting) synchronized(data) { addAt(ourPos, frame); ourPos += frame.size }
                     send(frame)
                     i += frameBytes
                 }
@@ -317,10 +338,10 @@ internal class VoicemailTaker(
             delay(400)
             if (greeting != null) sendAll(greeting)
             if (beepEnabled) sendAll(beep())
-            greetingBytes = synchronized(data) { data.size() }
+            synchronized(data) { if (!recordFromAnswer) callerPos = ourPos }
             recording = true
             val silence = ByteArray(frameBytes)
-            while (isActive && synchronized(data) { data.size() } < maxBytes + greetingBytes) send(silence)
+            while (isActive && synchronized(data) { callerBytes } < maxBytes) send(silence)
             if (isActive) withContext(Dispatchers.Main) { onLimit() }
         }
     }
@@ -328,7 +349,7 @@ internal class VoicemailTaker(
     fun stop(): ByteArray {
         recording = false
         job?.cancel(); job = null
-        return synchronized(data) { data.toByteArray() }
+        return synchronized(data) { mix.copyOf(maxOf(callerPos, ourPos).coerceAtMost(mix.size)) }
     }
 
     private fun beep(): ByteArray {
