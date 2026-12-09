@@ -369,6 +369,9 @@
     <string name="ui_forward_x_messages_to">Forward %1$s messages to…</string>
     <string name="ui_send_max_x_chats">Send (max %1$s chats)</string>
     <string name="ui_select_all">Select all</string>
+    <string name="ui_deselect_all">Deselect all</string>
+    <string name="selection_delete_title">Delete %1$d selected?</string>
+    <string name="selection_delete_body">This can\'t be undone.</string>
     <string name="ui_hide_new_chat">Hide new chat button</string>
     <string name="ui_hide_new_chat_summary">New chat moves to the top menu</string>
     <string name="ui_archived_in_list">Archived above chats</string>

@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Surface
@@ -38,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Download
@@ -141,6 +143,10 @@ internal fun VoicemailItem(
     onCall: () -> Unit,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    onStartSelect: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -160,13 +166,24 @@ internal fun VoicemailItem(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(if (loaded) 28.dp else 20.dp))
-            .background(if (loaded) cs.secondaryContainer else cs.surface)
+            .background(if (selected || loaded) cs.secondaryContainer else cs.surface)
+            .combinedClickable(
+                interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = { if (selecting) onToggleSelect() },
+                onLongClick = { if (!selecting) onStartSelect() }
+            )
             .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = if (loaded) 4.dp else 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Avatar(image = row.peerAvatar, size = 52.dp)
-                if (!row.heard) Box(
+                if (selecting) Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(if (selected) cs.primary else cs.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) Icon(Icons.Filled.Check, stringResource(R.string.ui_selected), tint = cs.onPrimary)
+                } else Avatar(image = row.peerAvatar, size = 52.dp)
+                if (!row.heard && !selecting) Box(
                     Modifier.align(Alignment.TopEnd).size(14.dp).clip(CircleShape).background(cs.primary)
                 )
             }
@@ -187,7 +204,7 @@ internal fun VoicemailItem(
                     )
                 }
             }
-            FilledIconButton(onClick = { player.toggle(row.callId, row.path) }, modifier = Modifier.size(48.dp)) {
+            if (!selecting) FilledIconButton(onClick = { player.toggle(row.callId, row.path) }, modifier = Modifier.size(48.dp)) {
                 val on = loaded && player.playing
                 Icon(
                     if (on) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -195,7 +212,7 @@ internal fun VoicemailItem(
                 )
             }
         }
-        if (loaded) {
+        if (loaded && !selecting) {
             Slider(
                 value = player.position.toFloat(),
                 onValueChange = { player.seek(it.toInt()) },

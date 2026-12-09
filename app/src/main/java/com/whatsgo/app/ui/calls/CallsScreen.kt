@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material.icons.outlined.Call
@@ -108,6 +110,8 @@ fun CallsScreen(
         voicemails.groupBy { daySection(it.createdAt, now) }.toSortedMap()
     }
     val download = rememberVoicemailDownload()
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(CallFilter.ALL) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val startCall = rememberCallStarter()
@@ -118,6 +122,10 @@ fun CallsScreen(
     val listState = rememberLazyListState()
     val chatsById = remember(chats) { chats.associateBy { it.id } }
 
+    LaunchedEffect(filter) { selected = emptySet() }
+    val listRows = if (filter == CallFilter.RECORDINGS) recordings else voicemails
+    val selecting = selected.isNotEmpty() && (filter == CallFilter.VOICEMAIL || filter == CallFilter.RECORDINGS)
+    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
     LaunchedEffect(recordings.isEmpty()) { if (recordings.isEmpty() && filter == CallFilter.RECORDINGS) filter = CallFilter.ALL }
 
     val shown = remember(calls, filter) {
@@ -154,6 +162,29 @@ fun CallsScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
+            if (selecting) item(key = "selection", contentType = "selection") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { selected = emptySet() }) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.ui_cancel))
+                    }
+                    Text(
+                        stringResource(R.string.ui_x_selected, selected.size.toString()),
+                        style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)
+                    )
+                    val all = selected.size == listRows.size
+                    androidx.compose.material3.TextButton(onClick = {
+                        selected = if (all) emptySet() else listRows.map { it.callId }.toSet()
+                    }) {
+                        Text(stringResource(if (all) R.string.ui_deselect_all else R.string.ui_select_all))
+                    }
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Filled.Delete, stringResource(R.string.ui_delete))
+                    }
+                }
+            }
             if (filter == CallFilter.VOICEMAIL) {
                 if (voicemails.isEmpty()) item(key = "vm-empty", contentType = "empty") { VoicemailEmptyState() }
                 vmSections.forEach { (section, rows) ->
@@ -171,6 +202,10 @@ fun CallsScreen(
                                 if (player.loadedId == row.callId) player.release()
                                 viewModel.deleteVoicemail(row.callId)
                             },
+                            selecting = selecting,
+                            selected = row.callId in selected,
+                            onToggleSelect = { selected = if (row.callId in selected) selected - row.callId else selected + row.callId },
+                            onStartSelect = { player.release(); selected = setOf(row.callId) },
                             modifier = Modifier.animateItem(placementSpec = spatialDefault())
                         )
                     }
@@ -191,6 +226,10 @@ fun CallsScreen(
                             if (player.loadedId == row.callId) player.release()
                             viewModel.deleteRecording(row.path)
                         },
+                        selecting = selecting,
+                        selected = row.callId in selected,
+                        onToggleSelect = { selected = if (row.callId in selected) selected - row.callId else selected + row.callId },
+                        onStartSelect = { player.release(); selected = setOf(row.callId) },
                         modifier = Modifier.animateItem(placementSpec = spatialDefault())
                     )
                 }
@@ -234,6 +273,28 @@ fun CallsScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = bottomPadding)
+        )
+    }
+
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.selection_delete_title, selected.size)) },
+            text = { Text(stringResource(R.string.selection_delete_body)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    player.release()
+                    if (filter == CallFilter.RECORDINGS) {
+                        val paths = recordings.filter { it.callId in selected }.map { it.path }
+                        viewModel.deleteRecordings(paths)
+                    } else viewModel.deleteVoicemails(selected)
+                    selected = emptySet()
+                    confirmDelete = false
+                }) { Text(stringResource(R.string.ui_delete)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.ui_cancel)) }
+            }
         )
     }
 

@@ -98,6 +98,19 @@ class CallsViewModel(app: Application, private val session: ChatSession) : Andro
         viewModelScope.launch { session.voicemails.markHeard(callId) }
     }
 
+    fun deleteVoicemails(callIds: Collection<String>) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ids = callIds.toList()
+            val paths = session.voicemails.paths(ids)
+            session.voicemails.delete(ids)
+            paths.forEach { java.io.File(it).delete() }
+        }
+    }
+
+    fun deleteRecordings(paths: Collection<String>) {
+        viewModelScope.launch { paths.forEach { com.whatsgo.app.core.call.CallRecordings.delete(it) } }
+    }
+
     fun deleteVoicemail(callId: String) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val paths = session.voicemails.paths(listOf(callId))
