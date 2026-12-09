@@ -30,10 +30,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/chats.jpg" alt="WhatsGo chat list" width="44%" />
-  <img src="docs/screenshots/chat.jpg" alt="WhatsGo conversation screen" width="44%" />
+  <img src="docs/screenshots/home.jpg" alt="WhatsGo home screen" width="44%" />
+  <img src="docs/screenshots/privacy.jpg" alt="WhatsGo privacy controls" width="44%" />
 </p>
-<p align="center"><sub>Chat list · Conversation</sub></p>
+<p align="center"><sub>Home · Privacy controls</sub></p>
 
 ## Features
 
@@ -62,10 +62,11 @@
 - Material 3 interface.
 
 <p align="center">
-  <img src="docs/screenshots/sticker.jpg" alt="WhatsGo sticker maker" width="44%" />
-  <img src="docs/screenshots/link.jpg" alt="WhatsGo account linking screen" width="44%" />
+  <img src="docs/screenshots/chat-settings.jpg" alt="WhatsGo chat settings" width="30%" />
+  <img src="docs/screenshots/appearance.jpg" alt="WhatsGo appearance settings" width="30%" />
+  <img src="docs/screenshots/sticker.jpg" alt="WhatsGo sticker maker" width="30%" />
 </p>
-<p align="center"><sub>Sticker maker · Companion device setup</sub></p>
+<p align="center"><sub>Chat settings · Appearance · Sticker maker</sub></p>
 
 ## Download
 
