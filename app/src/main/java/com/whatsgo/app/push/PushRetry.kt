@@ -13,8 +13,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 private const val JOB_ID = 4102
-private const val FIRST_DELAY_MILLIS = 15_000L
-private const val BACKOFF_MILLIS = 30_000L
+private const val FIRST_DELAY_MILLIS = 4_000L
+private const val BACKOFF_MILLIS = 10_000L
 private const val MAX_ATTEMPTS = 5
 private const val PREFS = "whatsgo_push_retry"
 private const val ATTEMPTS = "attempts"

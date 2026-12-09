@@ -30,7 +30,7 @@ object MessageNotifications {
     private const val CHANNEL = "messages"
     private const val ID = 4101
     private const val MAX_LINES = 6
-    private const val PICTURE_SIZE = 192
+    private const val PICTURE_SIZE = 384
 
     private val chats = HashMap<String, ArrayDeque<String>>()
 
@@ -61,7 +61,7 @@ object MessageNotifications {
         NotificationManagerCompat.from(context).notify(
             chatJid, ID,
             NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setSmallIcon(com.whatsgo.app.R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(line)
                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
@@ -121,7 +121,7 @@ object MessageNotifications {
             .build()
     }
 
-    private fun roundPicture(path: String): Bitmap? = runCatching {
+    internal fun roundPicture(path: String): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         val options = BitmapFactory.Options().apply {
