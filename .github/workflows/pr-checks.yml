@@ -53,8 +53,18 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
           GOTOOLCHAIN=local gomobile init
 
+      - name: Check out the calls library
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: adithyanlabs/meowcaller
+          ref: whatsgo
+          path: meowcaller
+          persist-credentials: false
+
       - name: Build Android engine
         working-directory: go
+        env:
+          MEOWCALLER_DIR: ${{ github.workspace }}/meowcaller
         run: |
           GOTOOLCHAIN=local ../tools/build_engine.sh \
             -target=android/arm,android/arm64 \

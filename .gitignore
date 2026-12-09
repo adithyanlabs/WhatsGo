@@ -35,3 +35,5 @@ CLAUDE.md
 go/*.test
 go/*.out
 go/*.prof
+.vercel
+.env*

@@ -100,6 +100,7 @@ type Client struct {
 	callClient         *meowcaller.Client
 	calls              sync.Map
 	callsEnabled       atomic.Bool
+	callRules          atomic.Pointer[callRules]
 	browserLogin       atomic.Bool
 	pushReason         atomic.Bool
 	closeOnce          sync.Once

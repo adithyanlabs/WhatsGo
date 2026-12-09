@@ -15,8 +15,8 @@ import (
 
 const (
 	pushSyncTimeout  = 45 * time.Second
-	pushQuiet        = 1500 * time.Millisecond
-	pushQuietLimit   = 8 * time.Second
+	pushQuiet        = 800 * time.Millisecond
+	pushQuietLimit   = 5 * time.Second
 	pushStoreTimeout = 15 * time.Second
 )
 

@@ -57,8 +57,18 @@ jobs:
         working-directory: go
         run: go test -race ./...
 
+      - name: Check out the calls library
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: adithyanlabs/meowcaller
+          ref: whatsgo
+          path: meowcaller
+          persist-credentials: false
+
       - name: Build Go package and Android library
         working-directory: go
+        env:
+          MEOWCALLER_DIR: ${{ github.workspace }}/meowcaller
         run: |
           GOTOOLCHAIN=local go build ./...
           GOTOOLCHAIN=local ../tools/build_engine.sh \
