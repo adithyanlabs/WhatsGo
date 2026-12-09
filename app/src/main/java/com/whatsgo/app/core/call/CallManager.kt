@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -131,8 +131,8 @@ object CallManager {
                     repo.observeString(com.whatsgo.app.core.CALL_VM_MODE_KEY, com.whatsgo.app.core.CALL_RULE_OFF)
                 ) { calls, vm -> calls || vm != com.whatsgo.app.core.CALL_RULE_OFF }
                     .distinctUntilChanged()
-                    .drop(1)
-                    .collect { needed -> if (needed) com.whatsgo.app.push.PushSetup.enableForCalls(appContext) }
+                    .withIndex()
+                    .collect { (i, needed) -> if (needed) com.whatsgo.app.push.PushSetup.enableForCalls(appContext, userAction = i > 0) }
             }
             launch { repo.observeString(com.whatsgo.app.core.CALL_VM_MAX_KEY, "60").collect { com.whatsgo.app.core.CallPrefs.voicemailMaxSec = it.toIntOrNull() ?: 60 } }
         }

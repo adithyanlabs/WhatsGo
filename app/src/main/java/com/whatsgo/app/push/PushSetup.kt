@@ -42,9 +42,13 @@ object PushSetup {
 
     internal fun isEnabled(context: Context) = supported && prefs(context).getBoolean(ENABLED, false)
 
-    fun enableForCalls(context: Context) {
+    fun enableForCalls(context: Context, userAction: Boolean) {
         val app = context.applicationContext
         if (!supported || isEnabled(app) || enabling.get()) return
+        val auto = app.getSharedPreferences("whatsgo_push_auto", Context.MODE_PRIVATE)
+        if (!userAction && auto.getBoolean("tried", false)) return
+        if (!getSession(app).isLoggedIn()) return
+        auto.edit().putBoolean("tried", true).apply()
         android.os.Handler(android.os.Looper.getMainLooper()).post { enable(app) }
     }
 
