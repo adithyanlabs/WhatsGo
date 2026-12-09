@@ -22,6 +22,7 @@
 <p align="center">
   <a href="https://github.com/adithyanlabs/WhatsGo/releases"><img src="https://img.shields.io/badge/Download-WhatsGo_APK-1B5E20?style=for-the-badge&logo=android&logoColor=white" alt="Download WhatsGo APK" /></a>
   <a href="https://t.me/whatsgocommunity"><img src="https://img.shields.io/badge/Join_the-Community-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Join the Telegram community" /></a>
+  <a href="https://whatsgo.itsadithyan.info"><img src="https://img.shields.io/badge/Visit_the-Website-0B6B53?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Visit the WhatsGo website" /></a>
 </p>
 
 <p align="center">
@@ -92,6 +93,7 @@ To disconnect WhatsGo, remove it from **Linked devices** in the official WhatsAp
 
 ## Support and contributions
 
+- [Website](https://whatsgo.itsadithyan.info)
 - [Telegram community](https://t.me/whatsgocommunity)
 - [Bug reports and feature requests](https://github.com/adithyanlabs/WhatsGo/issues)
 - [Pull requests](https://github.com/adithyanlabs/WhatsGo/pulls)
