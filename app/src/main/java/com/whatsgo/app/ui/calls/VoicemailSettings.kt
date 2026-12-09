@@ -164,6 +164,7 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
     }
 
     LaunchedEffect(mode) {
+        if (mode != CALL_RULE_OFF) com.whatsgo.app.push.PushSetup.enableForCalls(context, userAction = false)
         if (mode != CALL_RULE_OFF && !VoicemailGreeting.exists(context)) {
             if (VoicemailGreeting.synthesize(context, defaultText)) { repo.setString(CALL_VM_SOURCE_KEY, "text"); refresh() }
         }

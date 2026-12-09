@@ -10,6 +10,7 @@ const val CALLS_ENABLED_KEY = "calls_enabled"
 
 suspend fun com.whatsgo.app.data.SettingsRepository.setCallsEnabled(on: Boolean) {
     setBoolean(CALLS_ENABLED_KEY, on)
+    if (on) com.whatsgo.app.push.PushSetup.enableForCalls(appContext, userAction = true)
 }
 
 const val CALL_WAKE_KEY = "call_wake_on_push"

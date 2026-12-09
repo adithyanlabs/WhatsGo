@@ -17,6 +17,8 @@ val Context.appSettingsDataStore: DataStore<Preferences> by preferencesDataStore
 
 class SettingsRepository(private val context: Context) {
 
+    val appContext: Context get() = context.applicationContext
+
     private val ds = context.appSettingsDataStore
 
     fun observeBoolean(id: String, default: Boolean = false): Flow<Boolean> =
