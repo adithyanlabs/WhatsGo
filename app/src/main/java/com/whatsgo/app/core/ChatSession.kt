@@ -53,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -184,6 +185,7 @@ class ChatSession(
 
     /** Finished calls, newest first. Written by CallManager. */
     val callLog get() = db.callLogDao()
+    val voicemails get() = db.voicemailDao()
     /** An unexpected error in one piece of background work is recorded, not fatal. */
     private val errors = CoroutineExceptionHandler { _, error -> CrashLog.logUncaught(appContext, "ChatSession", error) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + errors)
@@ -865,15 +867,19 @@ class ChatSession(
         scope.launch {
             settingsRepo.observeBoolean("anti_delete_messages", false).collect { sweepViewOnceFiles() }
         }
-        scope.launch {
-            settingsRepo.observeBoolean(BROWSER_LOGIN_KEY, false).collect { on ->
-                withContext(Dispatchers.IO) { runCatching { client.setBrowserLogin(on) } }
-            }
-        }
         scope.launch { settingsRepo.observeBoolean(PUSH_MESSAGES_KEY, false).collect(::setPushMode) }
         scope.launch { settingsRepo.observeBoolean(FAKE_VOICE_SECONDS_KEY, false).collect { fakeVoiceOn = it } }
         scope.launch {
             settingsRepo.observeString(FAKE_VOICE_SECONDS_VALUE_KEY, "").collect { fakeVoiceSeconds = parseFakeVoiceSeconds(it) }
+        }
+        scope.launch {
+            combine(
+                settingsRepo.observeString(CALL_REJECT_MODE_KEY, CALL_RULE_OFF),
+                settingsRepo.observeStringSet(CALL_REJECT_USERS_KEY),
+                settingsRepo.observeString(CALL_BUSY_MODE_KEY, CALL_RULE_OFF),
+                settingsRepo.observeStringSet(CALL_BUSY_USERS_KEY)
+            ) { rm, ru, bm, bu -> callRulesJson(CallRule(rm, ru), CallRule(bm, bu)) }
+                .collect { json -> withContext(Dispatchers.IO) { runCatching { client.setCallRules(json) } } }
         }
         scope.launch {
             settingsRepo.observeBoolean(CALLS_ENABLED_KEY, false).collect { on ->
@@ -893,7 +899,7 @@ class ChatSession(
                 while (true) {
                   try {
                     if (cur is Op.Msg || cur is Op.Status || cur is Op.ContactName) {
-                        withTimeoutOrNull(250) { commitQueued.receive() }
+                        if (!pushSyncing.get()) withTimeoutOrNull(250) { commitQueued.receive() }
                     }
                     while (cur != null) {
                         if (batch.size >= 500) flush(batch)
@@ -1432,6 +1438,7 @@ class ChatSession(
             val body = notificationBody(message)
             val picture = savedPicture(chat) ?: if (group) savedPicture(message.senderJid) else null
             MessageNotifications.show(appContext, chat, title, if (group) "$sender: $body" else body, picture)
+            if (pushSyncing.get()) com.whatsgo.app.push.PushLog.write(appContext, "notification posted")
         }
     }
 
@@ -1443,8 +1450,18 @@ class ChatSession(
         OpenChat(jid, name, savedPicture(jid))
     }
 
-    private suspend fun savedPicture(jid: String): String? =
-        db.contactDao().getByJid(jid)?.avatarPath?.takeIf { File(it).exists() }
+    private suspend fun savedPicture(jid: String): String? {
+        cachedFullAvatar(jid)?.let { return it }
+        val preview = db.contactDao().getByJid(jid)?.avatarPath?.takeIf { File(it).exists() }
+        val full = withTimeoutOrNull(1_500L) { fetchFullAvatar(jid) }
+        return full ?: preview
+    }
+
+    suspend fun qualityAvatar(jid: String): String? {
+        cachedFullAvatar(jid)?.let { return it }
+        val preview = db.contactDao().getByJid(jid)?.avatarPath?.takeIf { File(it).exists() }
+        return runCatching { fetchFullAvatar(jid) }.getOrNull() ?: preview
+    }
 
     /** What a notification says. View-once content is never shown in it. */
     private fun notificationBody(message: MessageEntity): String {
@@ -1764,9 +1781,13 @@ class ChatSession(
             pushSyncing.set(true)
             try {
                 work(runCatching {
-                    client.setBrowserLogin(settingsRepo.getBoolean(BROWSER_LOGIN_KEY))
-                    client.setCallsEnabled(settingsRepo.getBoolean(CALLS_ENABLED_KEY))
-                    client.syncForPush(pn)
+                    val calls = settingsRepo.getBoolean(CALLS_ENABLED_KEY)
+                    client.setCallsEnabled(calls && settingsRepo.getBoolean(CALL_WAKE_KEY, true))
+                    try {
+                        client.syncForPush(pn)
+                    } finally {
+                        client.setCallsEnabled(calls)
+                    }
                 })
             } finally {
                 val released = releasePushConnection()
@@ -2380,7 +2401,7 @@ class ChatSession(
         if (e.mediaLocalPath?.let { File(it).isFile } == true) return@withContext true
         val type = e.mediaType
         val sha = e.mediaFileSha256?.takeIf { it.isNotEmpty() }
-        if (type == null || sha == null || e.isDeleted || ViewOnceKind.fromWireType(type) != null) {
+        if (type == null || sha == null || (e.isDeleted && !settingsRepo.getBoolean("anti_delete_messages", false)) || ViewOnceKind.fromWireType(type) != null) {
             return@withContext false
         }
         val found = dao.localCopies(sha).map(::File).firstOrNull { it.isFile && it.length() > 0 }

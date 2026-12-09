@@ -31,6 +31,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun getString(id: String, default: String = ""): String =
         ds.data.first()[stringPreferencesKey(id)] ?: default
 
+    suspend fun getStringSet(id: String): Set<String> =
+        ds.data.first()[stringSetPreferencesKey(id)].orEmpty()
+
     suspend fun setBoolean(id: String, value: Boolean) {
         ds.edit { it[booleanPreferencesKey(id)] = value }
     }

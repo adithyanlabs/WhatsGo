@@ -37,6 +37,9 @@
     <!-- Package visibility for Android 11+ -->
     <queries>
         <package android:name="com.google.android.gms" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <intent>

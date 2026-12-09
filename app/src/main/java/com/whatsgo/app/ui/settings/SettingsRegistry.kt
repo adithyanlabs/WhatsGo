@@ -116,12 +116,6 @@ object SettingsRegistry {
             title = R.string.ui_allow_calls, subtitle = R.string.ui_allow_calls_body,
             icon = Icons.Filled.Call, categoryId = "experimental", defaultValue = false
         ),
-        SettingDefinition(
-            id = com.whatsgo.app.core.BROWSER_LOGIN_KEY, type = SettingType.TOGGLE,
-            title = R.string.ui_browser_login, subtitle = R.string.ui_browser_login_body,
-            dependsOn = com.whatsgo.app.core.CALLS_ENABLED_KEY, disabledSubtitle = R.string.ui_browser_login_needs_calls,
-            icon = Icons.Filled.Call, categoryId = "experimental", defaultValue = false
-        ),
         // the seconds themselves are typed in a field under this toggle, see ExperimentalSecondsField
         SettingDefinition(
             id = com.whatsgo.app.core.FAKE_VOICE_SECONDS_KEY, type = SettingType.TOGGLE,

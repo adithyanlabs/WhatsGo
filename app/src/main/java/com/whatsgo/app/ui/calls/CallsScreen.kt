@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -63,6 +65,7 @@ import com.whatsgo.app.ui.theme.spatialFast
 import java.util.Calendar
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.PhoneDisabled
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,9 +78,9 @@ import com.whatsgo.app.core.setCallsEnabled
 import com.whatsgo.app.data.SettingsRepository
 import kotlinx.coroutines.launch
 
-private enum class CallFilter { ALL, MISSED }
+private enum class CallFilter { ALL, MISSED, VOICEMAIL, RECORDINGS }
 
-private enum class DaySection { TODAY, YESTERDAY, EARLIER }
+internal enum class DaySection { TODAY, YESTERDAY, EARLIER }
 
 /**
  * The Calls tab: your call history, newest first, grouped by day. Tap a row to open the chat,
@@ -91,6 +94,20 @@ fun CallsScreen(
     viewModel: CallsViewModel = appViewModel()
 ) {
     val calls by viewModel.calls.collectAsState()
+    val voicemails by viewModel.voicemails.collectAsState()
+    val recordings by viewModel.recordings.collectAsState()
+    val unheard = voicemails.count { !it.heard }
+    val recSections = remember(recordings) {
+        val now = System.currentTimeMillis()
+        recordings.groupBy { daySection(it.createdAt, now) }.toSortedMap()
+    }
+    val player = remember { VoicemailPlayer { viewModel.markHeard(it) } }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+    val vmSections = remember(voicemails) {
+        val now = System.currentTimeMillis()
+        voicemails.groupBy { daySection(it.createdAt, now) }.toSortedMap()
+    }
+    val download = rememberVoicemailDownload()
     var filter by rememberSaveable { mutableStateOf(CallFilter.ALL) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val startCall = rememberCallStarter()
@@ -98,10 +115,10 @@ fun CallsScreen(
     val settingsRepo = remember { SettingsRepository(context.applicationContext) }
     val callsOn by settingsRepo.observeBoolean(CALLS_ENABLED_KEY, false).collectAsState(initial = false)
     val scope = rememberCoroutineScope()
-    var showNotice by rememberSaveable { mutableStateOf(false) }
-    if (showNotice) CallsNoticeDialog(onDismiss = { showNotice = false })
     val listState = rememberLazyListState()
     val chatsById = remember(chats) { chats.associateBy { it.id } }
+
+    LaunchedEffect(recordings.isEmpty()) { if (recordings.isEmpty() && filter == CallFilter.RECORDINGS) filter = CallFilter.ALL }
 
     val shown = remember(calls, filter) {
         if (filter == CallFilter.MISSED) calls.filter { it.outcome == CallOutcome.MISSED } else calls
@@ -118,41 +135,70 @@ fun CallsScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             if (!callsOn) item(key = "off", contentType = "off") {
-                CallsOffCard(onEnable = {
-                    scope.launch { settingsRepo.setCallsEnabled(true) }
-                    showNotice = true
-                })
-            }
-            if (callsOn) item(key = "turn-off", contentType = "turn-off") {
-                // one compact row: the experimental mark on the left, the way out on the right
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    ExperimentalBadge()
-                    TextButton(onClick = { scope.launch { settingsRepo.setCallsEnabled(false) } }) {
-                        Icon(Icons.Filled.PhoneDisabled, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.calls_turn_off))
-                    }
-                }
+                CallsOffCard(onEnable = { scope.launch { settingsRepo.setCallsEnabled(true) } })
             }
             item(key = "filter", contentType = "filter") {
                 ConnectedChoiceRow(
                     options = listOf(
                         ChoiceOption(stringResource(R.string.ui_calls_filter_all)),
-                        ChoiceOption(stringResource(R.string.ui_calls_filter_missed), Icons.AutoMirrored.Filled.CallMissed)
+                        ChoiceOption(stringResource(R.string.ui_calls_filter_missed), Icons.AutoMirrored.Filled.CallMissed),
+                        ChoiceOption(
+                            stringResource(R.string.voicemail_title) + if (unheard > 0) " ($unheard)" else "",
+                            Icons.Filled.Voicemail
+                        )
+                    ) + if (recordings.isEmpty()) emptyList() else listOf(
+                        ChoiceOption(stringResource(R.string.call_recordings_title), Icons.Filled.GraphicEq)
                     ),
                     selectedIndex = filter.ordinal,
                     onSelect = { filter = CallFilter.entries[it] },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
-            if (shown.isEmpty()) {
+            if (filter == CallFilter.VOICEMAIL) {
+                if (voicemails.isEmpty()) item(key = "vm-empty", contentType = "empty") { VoicemailEmptyState() }
+                vmSections.forEach { (section, rows) ->
+                    item(key = "vh-$section", contentType = "header") {
+                        SettingsSectionLabel(sectionLabel(section), Modifier.padding(top = 12.dp))
+                    }
+                    items(rows, key = { "vm-" + it.callId }, contentType = { "voicemail" }) { row ->
+                        VoicemailItem(
+                            row = row,
+                            player = player,
+                            showDate = section == DaySection.EARLIER,
+                            onCall = { startCall(row.peerJid, row.peerName, row.peerAvatar, false) },
+                            onDownload = { download(row) },
+                            onDelete = {
+                                if (player.loadedId == row.callId) player.release()
+                                viewModel.deleteVoicemail(row.callId)
+                            },
+                            modifier = Modifier.animateItem(placementSpec = spatialDefault())
+                        )
+                    }
+                }
+            }
+            if (filter == CallFilter.RECORDINGS) recSections.forEach { (section, rows) ->
+                item(key = "rh-$section", contentType = "header") {
+                    SettingsSectionLabel(sectionLabel(section), Modifier.padding(top = 12.dp))
+                }
+                items(rows, key = { "rec-" + it.callId }, contentType = { "voicemail" }) { row ->
+                    VoicemailItem(
+                        row = row,
+                        player = player,
+                        showDate = section == DaySection.EARLIER,
+                        onCall = { startCall(row.peerJid, row.peerName, row.peerAvatar, false) },
+                        onDownload = { download(row) },
+                        onDelete = {
+                            if (player.loadedId == row.callId) player.release()
+                            viewModel.deleteRecording(row.path)
+                        },
+                        modifier = Modifier.animateItem(placementSpec = spatialDefault())
+                    )
+                }
+            }
+            if (filter != CallFilter.VOICEMAIL && filter != CallFilter.RECORDINGS && shown.isEmpty()) {
                 item(key = "empty", contentType = "empty") { CallsEmptyState(missedOnly = filter == CallFilter.MISSED) }
             }
-            sections.forEach { (section, rows) ->
+            if (filter != CallFilter.VOICEMAIL && filter != CallFilter.RECORDINGS) sections.forEach { (section, rows) ->
                 item(key = "h-$section", contentType = "header") {
                     SettingsSectionLabel(
                         sectionLabel(section),
@@ -404,13 +450,13 @@ private fun directionIcon(row: CallRow) = when {
 }
 
 @Composable
-private fun sectionLabel(section: DaySection) = when (section) {
+internal fun sectionLabel(section: DaySection) = when (section) {
     DaySection.TODAY -> stringResource(R.string.ui_today)
     DaySection.YESTERDAY -> stringResource(R.string.ui_yesterday)
     DaySection.EARLIER -> stringResource(R.string.ui_calls_earlier)
 }
 
-private fun daySection(atMs: Long, nowMs: Long): DaySection {
+internal fun daySection(atMs: Long, nowMs: Long): DaySection {
     val startOfToday = Calendar.getInstance().apply {
         timeInMillis = nowMs
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -462,7 +508,6 @@ private fun CallsOffCard(onEnable: () -> Unit) {
                 Icon(Icons.Filled.PhoneDisabled, contentDescription = null)
                 Text(stringResource(R.string.calls_off_title), style = MaterialTheme.typography.titleLarge)
             }
-            ExperimentalBadge()
             Text(stringResource(R.string.calls_off_body), style = MaterialTheme.typography.bodyMedium)
             Button(onClick = onEnable, modifier = Modifier.padding(top = 4.dp)) {
                 Text(stringResource(R.string.calls_off_action))
