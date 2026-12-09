@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Voicemail
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -76,6 +78,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.whatsgo.app.core.CALLS_ENABLED_KEY
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import com.whatsgo.app.core.CALL_VM_MODE_KEY
+import com.whatsgo.app.core.CALL_RULE_OFF
+import com.whatsgo.app.core.CALL_RULE_ALL
 import com.whatsgo.app.core.setCallsEnabled
 import com.whatsgo.app.data.SettingsRepository
 import kotlinx.coroutines.launch
@@ -119,6 +124,8 @@ fun CallsScreen(
     val settingsRepo = remember { SettingsRepository(context.applicationContext) }
     val callsOn by settingsRepo.observeBoolean(CALLS_ENABLED_KEY, false).collectAsState(initial = false)
     val scope = rememberCoroutineScope()
+    val vmMode by settingsRepo.observeString(CALL_VM_MODE_KEY, CALL_RULE_OFF).collectAsState(initial = CALL_RULE_OFF)
+    var showVoicemailSettings by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val chatsById = remember(chats) { chats.associateBy { it.id } }
 
@@ -182,6 +189,43 @@ fun CallsScreen(
                     }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Filled.Delete, stringResource(R.string.ui_delete))
+                    }
+                }
+            }
+            if (filter == CallFilter.VOICEMAIL) item(key = "vm-panel", contentType = "vm-panel") {
+                val on = vmMode != CALL_RULE_OFF
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Voicemail, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.voicemail_setting_title), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                stringResource(if (on) R.string.voicemail_panel_on else R.string.voicemail_panel_off),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(checked = on, onCheckedChange = { enable ->
+                            scope.launch {
+                                if (enable) {
+                                    if (!callsOn) settingsRepo.setCallsEnabled(true)
+                                    settingsRepo.setString(CALL_VM_MODE_KEY, CALL_RULE_ALL)
+                                } else settingsRepo.setString(CALL_VM_MODE_KEY, CALL_RULE_OFF)
+                            }
+                        })
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { showVoicemailSettings = true }, modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Settings, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.voicemail_open_settings))
                     }
                 }
             }
@@ -275,6 +319,8 @@ fun CallsScreen(
                 .padding(end = 16.dp, bottom = bottomPadding)
         )
     }
+
+    if (showVoicemailSettings) VoicemailSettingsSheet(settingsRepo, chats, callsOn) { showVoicemailSettings = false }
 
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(

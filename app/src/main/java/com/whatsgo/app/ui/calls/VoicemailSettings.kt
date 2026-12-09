@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Delete
@@ -75,6 +76,7 @@ private val maxLengths = listOf(30, 60, 120)
 @Composable
 internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, callsOn: Boolean) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val mode by repo.observeString(CALL_VM_MODE_KEY, CALL_RULE_OFF).collectAsState(initial = CALL_RULE_OFF)
     val delay by repo.observeString(CALL_VM_DELAY_KEY, "20").collectAsState(initial = "20")
@@ -126,7 +128,7 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
             val ok = VoicemailGreeting.synthesize(context, text.trim().ifBlank { defaultText })
             if (ok) { repo.setString(CALL_VM_SOURCE_KEY, "text"); editText = false }
             refresh()
-            note = context.getString(if (ok) R.string.voicemail_greeting_saved else R.string.voicemail_greeting_failed)
+            note = resources.getString(if (ok) R.string.voicemail_greeting_saved else R.string.voicemail_greeting_failed)
             busy = false
         }
     }
@@ -136,7 +138,7 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
         val ok = recorder.stop()
         if (ok) scope.launch { repo.setString(CALL_VM_SOURCE_KEY, "recorded") }
         refresh()
-        note = if (ok) context.getString(R.string.voicemail_greeting_saved) else null
+        note = if (ok) resources.getString(R.string.voicemail_greeting_saved) else null
     }
 
     fun beginRecording() {
@@ -144,23 +146,46 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
         recording = recorder.start(scope) { finishRecording() }
     }
 
-    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            busy = true
-            note = null
-            stopPreview()
-            scope.launch {
-                val ok = VoicemailGreeting.importAudio(context, uri)
-                if (ok) repo.setString(CALL_VM_SOURCE_KEY, "file:" + displayName(context, uri))
-                refresh()
-                note = context.getString(if (ok) R.string.voicemail_greeting_saved else R.string.voicemail_greeting_import_failed)
-                busy = false
-            }
+    var showLibrary by remember { mutableStateOf(false) }
+
+    fun importUri(uri: android.net.Uri) {
+        busy = true
+        note = null
+        stopPreview()
+        scope.launch {
+            val ok = VoicemailGreeting.importAudio(context, uri)
+            if (ok) repo.setString(CALL_VM_SOURCE_KEY, "file:" + displayName(context, uri))
+            refresh()
+            note = resources.getString(if (ok) R.string.voicemail_greeting_saved else R.string.voicemail_greeting_import_failed)
+            busy = false
         }
     }
 
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importUri(uri)
+    }
+
+    if (showLibrary) androidx.compose.ui.window.Dialog(
+        onDismissRequest = { showLibrary = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        com.whatsgo.app.ui.chat.AttachmentLibrarySheet(
+            library = com.whatsgo.app.ui.chat.AttachmentLibrary.AUDIO,
+            selectionLimit = 1,
+            onDismiss = { showLibrary = false },
+            onOpenSystemPicker = {
+                showLibrary = false
+                audioPicker.launch(arrayOf("audio/*"))
+            },
+            onConfirm = { uris ->
+                showLibrary = false
+                uris.firstOrNull()?.let(::importUri)
+            }
+        )
+    }
+
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) beginRecording() else note = context.getString(R.string.voicemail_greeting_mic)
+        if (granted) beginRecording() else note = resources.getString(R.string.voicemail_greeting_mic)
     }
 
     LaunchedEffect(mode) {
@@ -317,7 +342,7 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(if (recording) R.string.voicemail_greeting_stop else R.string.voicemail_greeting_record))
                 }
-                FilledTonalButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, enabled = !recording && !busy) {
+                FilledTonalButton(onClick = { showLibrary = true }, enabled = !recording && !busy) {
                     Icon(Icons.Filled.AudioFile, null, Modifier.width(18.dp).height(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.voicemail_greeting_pick))
@@ -337,3 +362,21 @@ private fun displayName(context: android.content.Context, uri: android.net.Uri):
             if (it.moveToFirst()) it.getString(0) else null
         }
     }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+
+@Composable
+internal fun VoicemailSettingsSheet(repo: SettingsRepository, chats: List<ChatItem>, callsOn: Boolean, onDismiss: () -> Unit) {
+    com.whatsgo.app.ui.components.AppBottomSheet(onDismiss = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth()
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(horizontal = 16.dp).padding(bottom = 32.dp)
+        ) {
+            Text(
+                stringResource(R.string.voicemail_setting_title),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 16.dp)
+            )
+            VoicemailSettings(repo, chats, callsOn)
+        }
+    }
+}

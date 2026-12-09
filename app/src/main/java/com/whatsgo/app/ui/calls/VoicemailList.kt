@@ -265,6 +265,7 @@ internal fun VoicemailEmptyState() {
 @Composable
 internal fun rememberVoicemailDownload(): (VoicemailRow) -> Unit {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     var pending by androidx.compose.runtime.remember { mutableStateOf<VoicemailRow?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
@@ -277,7 +278,7 @@ internal fun rememberVoicemailDownload(): (VoicemailRow) -> Unit {
                 }.isSuccess
             }
             Toast.makeText(
-                context, context.getString(if (ok) R.string.voicemail_saved else R.string.voicemail_save_failed), Toast.LENGTH_SHORT
+                context, resources.getString(if (ok) R.string.voicemail_saved else R.string.voicemail_save_failed), Toast.LENGTH_SHORT
             ).show()
         }
     }
@@ -288,7 +289,7 @@ internal fun rememberVoicemailDownload(): (VoicemailRow) -> Unit {
         } else scope.launch {
             val ok = exportVoicemail(context, row)
             Toast.makeText(
-                context, context.getString(if (ok) R.string.voicemail_saved_downloads else R.string.voicemail_save_failed),
+                context, resources.getString(if (ok) R.string.voicemail_saved_downloads else R.string.voicemail_save_failed),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -301,6 +302,7 @@ private fun voicemailFileName(row: VoicemailRow): String {
     return (if (row.recording) "Call recording " else "Voicemail ") + "$who $stamp.wav"
 }
 
+@androidx.annotation.RequiresApi(29)
 private suspend fun exportVoicemail(context: Context, row: VoicemailRow): Boolean = withContext(Dispatchers.IO) {
     runCatching {
         val resolver = context.contentResolver
