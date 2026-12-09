@@ -42,6 +42,12 @@ object PushSetup {
 
     internal fun isEnabled(context: Context) = supported && prefs(context).getBoolean(ENABLED, false)
 
+    fun enableForCalls(context: Context) {
+        val app = context.applicationContext
+        if (!supported || isEnabled(app) || enabling.get()) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post { enable(app) }
+    }
+
     fun enable(context: Context) {
         if (!enabling.compareAndSet(false, true)) return
         Toast.makeText(context.applicationContext, R.string.push_setting_up, Toast.LENGTH_SHORT).show()
