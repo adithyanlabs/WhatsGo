@@ -868,6 +868,15 @@ class ChatSession(
             settingsRepo.observeBoolean("anti_delete_messages", false).collect { sweepViewOnceFiles() }
         }
         scope.launch { settingsRepo.observeBoolean(PUSH_MESSAGES_KEY, false).collect(::setPushMode) }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                settingsRepo.observeBoolean(CALLS_ENABLED_KEY, false),
+                settingsRepo.observeString(CALL_VM_MODE_KEY, CALL_RULE_OFF),
+                connectionState
+            ) { calls, vm, conn -> (calls || vm != CALL_RULE_OFF) && conn.state == "connected" }
+                .distinctUntilChanged()
+                .collect { ready -> if (ready) com.whatsgo.app.push.PushSetup.enableForCalls(context, userAction = false) }
+        }
         scope.launch { settingsRepo.observeBoolean(FAKE_VOICE_SECONDS_KEY, false).collect { fakeVoiceOn = it } }
         scope.launch {
             settingsRepo.observeString(FAKE_VOICE_SECONDS_VALUE_KEY, "").collect { fakeVoiceSeconds = parseFakeVoiceSeconds(it) }
