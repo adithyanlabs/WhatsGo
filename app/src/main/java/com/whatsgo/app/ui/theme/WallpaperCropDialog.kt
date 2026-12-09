@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -24,6 +25,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -79,14 +83,26 @@ fun WallpaperCropDialog(
     val animScale = remember { Animatable(1f) }
     val animOffset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
 
-    fun clampOffset(offset: Offset, scale: Float, view: IntSize): Offset {
-        if (view.width <= 0 || view.height <= 0) return Offset.Zero
-        val base = if (imageSize.width > 0 && imageSize.height > 0)
-            max(view.width.toFloat() / imageSize.width, view.height.toFloat() / imageSize.height) else 0f
-        val shownW = if (base > 0f) imageSize.width * base * scale else view.width * scale
-        val shownH = if (base > 0f) imageSize.height * base * scale else view.height * scale
-        val maxX = max(0f, (shownW - view.width) / 2f)
-        val maxY = max(0f, (shownH - view.height) / 2f)
+    val density = LocalDensity.current
+    val frame = remember(viewport) {
+        if (viewport.width <= 0 || viewport.height <= 0) IntSize.Zero
+        else {
+            val margin = with(density) { 24.dp.toPx() }
+            val bars = with(density) { 220.dp.toPx() }
+            val f = minOf(
+                (viewport.width - 2 * margin) / viewport.width,
+                (viewport.height - bars) / viewport.height
+            ).coerceIn(0.3f, 1f)
+            IntSize((viewport.width * f).roundToInt(), (viewport.height * f).roundToInt())
+        }
+    }
+    val cover = if (imageSize.width > 0 && imageSize.height > 0 && frame.width > 0)
+        max(frame.width.toFloat() / imageSize.width, frame.height.toFloat() / imageSize.height) else 0f
+
+    fun clampOffset(offset: Offset, scale: Float, @Suppress("UNUSED_PARAMETER") view: IntSize): Offset {
+        if (cover <= 0f) return Offset.Zero
+        val maxX = max(0f, (imageSize.width * cover * scale - frame.width) / 2f)
+        val maxY = max(0f, (imageSize.height * cover * scale - frame.height) / 2f)
         return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
     }
 
@@ -126,11 +142,8 @@ fun WallpaperCropDialog(
                 .background(Color.Black)
                 .onSizeChanged { viewport = it }
         ) {
-            AsyncImage(
-                model = sourceFile,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
+            Box(
+                Modifier
                     .fillMaxSize()
                     .pointerInput(viewport, imageSize) {
                         detectTapGestures(
@@ -148,14 +161,42 @@ fun WallpaperCropDialog(
                             val newScale = (userScale * zoom).coerceIn(MIN_USER_SCALE, MAX_USER_SCALE)
                             snapTo(newScale, clampOffset(userOffset + pan, newScale, viewport))
                         }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (cover > 0f) {
+                    val shownW = imageSize.width * cover * animScale.value
+                    val shownH = imageSize.height * cover * animScale.value
+                    AsyncImage(
+                        model = sourceFile,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier
+                            .requiredSize(with(density) { shownW.toDp() }, with(density) { shownH.toDp() })
+                            .graphicsLayer {
+                                translationX = animOffset.value.x
+                                translationY = animOffset.value.y
+                            }
+                    )
+                }
+                Canvas(Modifier.fillMaxSize()) {
+                    if (frame.width > 0) {
+                        val left = (size.width - frame.width) / 2f
+                        val top = (size.height - frame.height) / 2f
+                        val right = left + frame.width
+                        val bottom = top + frame.height
+                        val shade = Color.Black.copy(alpha = 0.62f)
+                        drawRect(shade, Offset.Zero, Size(size.width, top))
+                        drawRect(shade, Offset(0f, bottom), Size(size.width, size.height - bottom))
+                        drawRect(shade, Offset(0f, top), Size(left, frame.height.toFloat()))
+                        drawRect(shade, Offset(right, top), Size(size.width - right, frame.height.toFloat()))
+                        drawRect(
+                            Color.White, Offset(left, top), Size(frame.width.toFloat(), frame.height.toFloat()),
+                            style = Stroke(2.dp.toPx())
+                        )
                     }
-                    .graphicsLayer {
-                        scaleX = animScale.value
-                        scaleY = animScale.value
-                        translationX = animOffset.value.x
-                        translationY = animOffset.value.y
-                    }
-            )
+                }
+            }
 
             Surface(
                 color = Color.Black.copy(alpha = 0.55f),
@@ -181,7 +222,7 @@ fun WallpaperCropDialog(
                             val finalScale = userScale
                             val finalOffset = userOffset
                             scope.launch {
-                                val file = cropWallpaper(context, sourceFile, namePrefix, viewport, finalScale, finalOffset)
+                                val file = cropWallpaper(context, sourceFile, namePrefix, frame, finalScale, finalOffset)
                                 saving = false
                                 if (file != null) onConfirm(file)
                                 else {
