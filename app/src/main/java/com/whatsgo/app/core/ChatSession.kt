@@ -868,6 +868,12 @@ class ChatSession(
             settingsRepo.observeBoolean("anti_delete_messages", false).collect { sweepViewOnceFiles() }
         }
         scope.launch { settingsRepo.observeBoolean(PUSH_MESSAGES_KEY, false).collect(::setPushMode) }
+        if (com.whatsgo.app.push.PushSetup.supported) scope.launch {
+            if (settingsRepo.getBoolean(BACKGROUND_MESSAGES_KEY)) {
+                settingsRepo.setBoolean(BACKGROUND_MESSAGES_KEY, false)
+                com.whatsgo.app.core.background.ConnectionService.stop(context)
+            }
+        }
         scope.launch {
             kotlinx.coroutines.flow.combine(
                 settingsRepo.observeBoolean(CALLS_ENABLED_KEY, false),

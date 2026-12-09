@@ -82,11 +82,6 @@ object SettingsRegistry {
             icon = Icons.Filled.Link, categoryId = "privacy", defaultValue = true
         ),
         SettingDefinition(
-            id = com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY, type = SettingType.TOGGLE,
-            title = R.string.background_setting, subtitle = R.string.background_setting_body,
-            icon = Icons.Filled.Notifications, categoryId = "chat", defaultValue = false
-        ),
-        SettingDefinition(
             id = com.whatsgo.app.core.background.PUSH_MESSAGES_KEY, type = SettingType.TOGGLE,
             title = R.string.push_setting, subtitle = R.string.push_setting_body,
             icon = Icons.Filled.NotificationsActive, categoryId = "chat", defaultValue = false

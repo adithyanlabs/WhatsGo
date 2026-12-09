@@ -10,7 +10,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
-import com.whatsgo.app.core.background.BACKGROUND_MESSAGES_KEY
 import com.whatsgo.app.core.background.ConnectionService
 import com.whatsgo.app.core.background.PUSH_MESSAGES_KEY
 import com.whatsgo.app.push.PushSetup
@@ -101,16 +100,6 @@ fun SettingsCategoryContent(
                         checked = toggles[def.id] ?: def.defaultValue,
                         onCheckedChange = { on ->
                             when {
-                                def.id == BACKGROUND_MESSAGES_KEY -> {
-                                    viewModel.setToggle(def.id, on)
-                                    if (on) {
-                                        if (Build.VERSION.SDK_INT >= 33) {
-                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                        PushSetup.disable(context)
-                                        ConnectionService.start(context)
-                                    } else ConnectionService.stop(context)
-                                }
                                 def.id == PUSH_MESSAGES_KEY -> {
                                     if (on) {
                                         if (Build.VERSION.SDK_INT >= 33) {
