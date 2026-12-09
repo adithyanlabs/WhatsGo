@@ -1287,7 +1287,9 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="notification_mark_read">Mark as read</string>
     <string name="notification_reply_failed">Reply not sent. Open WhatsGo to retry.</string>
     <string name="push_setting">Push notifications (experimental)</string>
-    <string name="push_setting_body">Google wakes the app for new messages. Calls may not ring.</string>
+    <string name="push_setting_body">Google wakes the app for new messages, calls and voicemail.</string>
+    <string name="chat_notifications_setting">Chat notifications</string>
+    <string name="chat_notifications_setting_body">Show a notification for new messages. Turn off to keep push for calls without message alerts.</string>
     <string name="push_setting_up">Setting up push notifications…</string>
     <string name="push_setup_failed">Could not set up push notifications</string>
     <string name="notification_video">Video</string>

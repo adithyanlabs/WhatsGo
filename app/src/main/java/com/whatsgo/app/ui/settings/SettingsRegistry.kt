@@ -92,6 +92,11 @@ object SettingsRegistry {
             icon = Icons.Filled.NotificationsActive, categoryId = "chat", defaultValue = false
         ),
         SettingDefinition(
+            id = com.whatsgo.app.core.background.CHAT_NOTIFICATIONS_KEY, type = SettingType.TOGGLE,
+            title = R.string.chat_notifications_setting, subtitle = R.string.chat_notifications_setting_body,
+            icon = Icons.Filled.Notifications, categoryId = "chat", defaultValue = true
+        ),
+        SettingDefinition(
             id = "anti_delete_messages", type = SettingType.TOGGLE, title = R.string.ui_keep_deleted_messages,
             subtitle = R.string.ui_keep_message_content_visible_and_mark,
             icon = Icons.Filled.DeleteOutline, categoryId = "chat", defaultValue = false

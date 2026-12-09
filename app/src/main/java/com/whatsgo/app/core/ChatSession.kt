@@ -1430,6 +1430,7 @@ class ChatSession(
 
     private suspend fun notifyArrived(arrived: List<Pair<MessageEntity, String>>) {
         if (arrived.isEmpty() || appForeground.get()) return
+        if (!settingsRepo.getBoolean(com.whatsgo.app.core.background.CHAT_NOTIFICATIONS_KEY, true)) return
         if (!pushSyncing.get() && !settingsRepo.getBoolean(BACKGROUND_MESSAGES_KEY) &&
             !settingsRepo.getBoolean(PUSH_MESSAGES_KEY)
         ) return
