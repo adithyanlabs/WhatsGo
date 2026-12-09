@@ -2713,20 +2713,26 @@ class ChatSession(
     /** Reacts to a message with a sticker, with its sound if it has one. */
     suspend fun reactWithSticker(messageId: String, sticker: StickerEntity): StickerReactResult = withContext(Dispatchers.IO) {
         val dao = db.stickerReactionDao()
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun lap(stage: String) = Log.i("StickerReact", "$stage at ${android.os.SystemClock.elapsedRealtime() - started} ms")
         val message = db.messageDao().getById(messageId) ?: return@withContext StickerReactResult.FAILED
         if (dao.count(messageId) >= MAX_STICKER_REACTIONS) return@withContext StickerReactResult.FULL
         try {
             val path = ensureStickerFile(sticker) ?: return@withContext StickerReactResult.FAILED
+            lap("sticker file ready")
             val info = StickerFiles.info(path)
             val hasSound = sticker.soundRef != null || sticker.soundPath != null ||
                 db.messageDao().findSoundSticker(sticker.fileEncSha256, path) != null
+            lap("sound lookup done")
             // never sent silently when it is meant to have a sound
             val sound = if (hasSound) stickerSound(sticker) ?: return@withContext StickerReactResult.FAILED else null
+            lap("sound ready")
             val parts = client.sendStickerReaction(
                 message.chatJid, if (message.fromMe) "" else message.senderJid, messageId, path, sound.orEmpty(),
                 info.animated, info.width.toLong(), info.height.toLong(),
                 sound?.let { getAudioDuration(appContext, it).toLong() } ?: 0L
             ).split("|")
+            lap("sent")
             val reactionId = parts.getOrNull(0)?.takeIf { it.isNotEmpty() } ?: return@withContext StickerReactResult.FAILED
             dao.upsert(StickerReactionEntity(reactionId, messageId, OWN_REACTOR, sticker.id,
                 parts.getOrNull(1)?.toLongOrNull() ?: nowSec(), sticker.soundRef))

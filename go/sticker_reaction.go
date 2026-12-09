@@ -50,16 +50,28 @@ func (c *Client) SendStickerReaction(chatJid, senderJid, messageID, stickerPath,
 	}
 	ctx, cancel := c.operationContext(2 * time.Minute)
 	defer cancel()
+	withSound := audioPath != "" && chat.Server != types.NewsletterServer
+	var sound whatsmeow.UploadResponse
+	var soundErr error
+	soundDone := make(chan struct{})
+	if withSound {
+		go func() {
+			defer close(soundDone)
+			sound, _, soundErr = c.uploadFile(ctx, chat, "", audioPath, whatsmeow.MediaAudio)
+		}()
+	} else {
+		close(soundDone)
+	}
 	uploaded, _, err := c.uploadFile(ctx, chat, "", stickerPath, whatsmeow.MediaImage)
+	<-soundDone
 	if err != nil {
 		return "", stableError(err)
 	}
+	if soundErr != nil {
+		return "", stableError(soundErr)
+	}
 	sticker := stickerContent(uploaded, animated, width, height, stickerEmojis(webp))
-	if audioPath != "" && chat.Server != types.NewsletterServer {
-		sound, _, err := c.uploadFile(ctx, chat, "", audioPath, whatsmeow.MediaAudio)
-		if err != nil {
-			return "", stableError(err)
-		}
+	if withSound {
 		addStickerSound(sticker, sound, seconds)
 	}
 	secret := make([]byte, 32)

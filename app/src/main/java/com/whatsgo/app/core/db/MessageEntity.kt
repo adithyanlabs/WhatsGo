@@ -11,7 +11,10 @@ import androidx.room.PrimaryKey
         Index(value = ["chatJid", "timestamp"]),
         Index(value = ["chatJid", "fromMe", "isRead"]),
         Index(value = ["chatJid", "isPinned"]),
-        Index(value = ["quotedId"])
+        Index(value = ["quotedId"]),
+        Index(value = ["mediaFileEncSha256"]),
+        Index(value = ["mediaFileSha256"]),
+        Index(value = ["mediaLocalPath"])
     ]
 )
 
