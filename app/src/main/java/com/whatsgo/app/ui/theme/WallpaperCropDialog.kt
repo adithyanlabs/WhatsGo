@@ -65,6 +65,15 @@ fun WallpaperCropDialog(
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var saving by remember { mutableStateOf(false) }
 
+    var imageSize by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(sourceFile) {
+        imageSize = withContext(Dispatchers.IO) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { FileInputStream(sourceFile).use { BitmapFactory.decodeStream(it, null, bounds) } }
+            IntSize(bounds.outWidth.coerceAtLeast(0), bounds.outHeight.coerceAtLeast(0))
+        }
+    }
+
     var userScale by remember { mutableFloatStateOf(1f) }
     var userOffset by remember { mutableStateOf(Offset.Zero) }
     val animScale = remember { Animatable(1f) }
@@ -72,8 +81,12 @@ fun WallpaperCropDialog(
 
     fun clampOffset(offset: Offset, scale: Float, view: IntSize): Offset {
         if (view.width <= 0 || view.height <= 0) return Offset.Zero
-        val maxX = view.width * (scale - 1f) / 2f
-        val maxY = view.height * (scale - 1f) / 2f
+        val base = if (imageSize.width > 0 && imageSize.height > 0)
+            max(view.width.toFloat() / imageSize.width, view.height.toFloat() / imageSize.height) else 0f
+        val shownW = if (base > 0f) imageSize.width * base * scale else view.width * scale
+        val shownH = if (base > 0f) imageSize.height * base * scale else view.height * scale
+        val maxX = max(0f, (shownW - view.width) / 2f)
+        val maxY = max(0f, (shownH - view.height) / 2f)
         return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
     }
 
@@ -119,7 +132,7 @@ fun WallpaperCropDialog(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(viewport) {
+                    .pointerInput(viewport, imageSize) {
                         detectTapGestures(
                             onDoubleTap = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -130,7 +143,7 @@ fun WallpaperCropDialog(
                             }
                         )
                     }
-                    .pointerInput(viewport) {
+                    .pointerInput(viewport, imageSize) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val newScale = (userScale * zoom).coerceIn(MIN_USER_SCALE, MAX_USER_SCALE)
                             snapTo(newScale, clampOffset(userOffset + pan, newScale, viewport))

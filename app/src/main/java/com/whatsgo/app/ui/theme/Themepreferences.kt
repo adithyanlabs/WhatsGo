@@ -155,7 +155,10 @@ class ThemePreferences(private val context: Context) {
     suspend fun setWallpaper(path: String?) {
         ds.edit { prefs ->
             if (path.isNullOrBlank()) prefs.remove(KEY_WALLPAPER)
-            else prefs[KEY_WALLPAPER] = path
+            else {
+                prefs[KEY_WALLPAPER] = path
+                prefs[KEY_PATTERN_ENABLED] = false
+            }
         }
     }
 

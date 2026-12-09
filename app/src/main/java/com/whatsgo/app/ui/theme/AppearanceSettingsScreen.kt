@@ -206,7 +206,6 @@ fun AppearanceScreenContent(screen: AppearanceScreen, viewModel: ThemeViewModel 
             .padding(bottom = 120.dp)
     ) {
         Spacer(Modifier.height(12.dp))
-        if (screen == AppearanceScreen.CHAT) ChatPatternSection(settings.chatPattern, viewModel)
         if (screen == AppearanceScreen.HOME) {
             SettingsToggleItem(
                 icon = Icons.Filled.Badge,
@@ -266,6 +265,10 @@ fun AppearanceScreenContent(screen: AppearanceScreen, viewModel: ThemeViewModel 
                 onWallpaperChange = viewModel::setWallpaper,
                 onDimChange = viewModel::setWallpaperDim
             )
+        }
+        if (screen == AppearanceScreen.CHAT) {
+            Spacer(Modifier.height(24.dp))
+            ChatPatternSection(settings.chatPattern, viewModel)
         }
     }
 }
