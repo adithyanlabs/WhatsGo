@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.whatsgo.app.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -119,15 +120,15 @@ class CallAudioRouter(private val context: Context) {
         if (Build.VERSION.SDK_INT >= 31) {
             for (d in am.availableCommunicationDevices) toRoute(d)?.let(out::add)
         } else {
-            out += AudioRoute(AudioRouteType.EARPIECE, LEGACY_EARPIECE, "Phone")
-            out += AudioRoute(AudioRouteType.SPEAKER, LEGACY_SPEAKER, "Speaker")
+            out += AudioRoute(AudioRouteType.EARPIECE, LEGACY_EARPIECE, context.getString(R.string.ui_phone))
+            out += AudioRoute(AudioRouteType.SPEAKER, LEGACY_SPEAKER, context.getString(R.string.ui_speaker))
             for (d in am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
                 when (d.type) {
                     AudioDeviceInfo.TYPE_BLUETOOTH_SCO ->
                         out += AudioRoute(AudioRouteType.BLUETOOTH, d.id, d.name())
                     AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
                     AudioDeviceInfo.TYPE_USB_HEADSET ->
-                        out += AudioRoute(AudioRouteType.WIRED, d.id, "Headset")
+                        out += AudioRoute(AudioRouteType.WIRED, d.id, context.getString(R.string.ui_headset))
                 }
             }
         }
@@ -137,12 +138,12 @@ class CallAudioRouter(private val context: Context) {
     }
 
     private fun toRoute(d: AudioDeviceInfo): AudioRoute? = when (d.type) {
-        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AudioRoute(AudioRouteType.EARPIECE, d.id, "Phone")
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioRoute(AudioRouteType.SPEAKER, d.id, "Speaker")
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AudioRoute(AudioRouteType.EARPIECE, d.id, context.getString(R.string.ui_phone))
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioRoute(AudioRouteType.SPEAKER, d.id, context.getString(R.string.ui_speaker))
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID ->
             AudioRoute(AudioRouteType.BLUETOOTH, d.id, d.name())
         AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET ->
-            AudioRoute(AudioRouteType.WIRED, d.id, "Headset")
+            AudioRoute(AudioRouteType.WIRED, d.id, context.getString(R.string.ui_headset))
         else -> null
     }
 

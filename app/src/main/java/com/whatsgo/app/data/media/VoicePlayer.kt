@@ -1,5 +1,7 @@
 package com.whatsgo.app.data.media
 
+import android.content.Context
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.SystemClock
 import android.media.PlaybackParams
@@ -30,7 +32,7 @@ data class PlaybackSource(
 )
 
 /** The app's one player for voice notes, audio files and sticker sounds. */
-class VoicePlayer {
+class VoicePlayer(context: Context) {
     data class State(
         val messageId: String? = null,
         val playing: Boolean = false,
@@ -49,6 +51,12 @@ class VoicePlayer {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var player: MediaPlayer? = null
+    private var path: String? = null
+
+    /** The clip is a voice note, which moves to the earpiece when the phone is held to the ear. */
+    private var voiceClip = false
+    private var earpiece = false
+    private val proximity = VoiceEarpiece(context) { near -> setEarpiece(near) }
     private var ticker: Job? = null
     private var speed = 1f
     private var run = 0
@@ -92,6 +100,11 @@ class VoicePlayer {
         runCatching { player?.pause() }
         mutableState.value = current.copy(playing = false)
         ticker?.cancel()
+        proximity.stop()
+        if (earpiece) {
+            earpiece = false
+            rebuildPlayer()
+        }
     }
 
     /** Carries on with the clip that is paused. */
@@ -104,6 +117,7 @@ class VoicePlayer {
         anchor(current.positionMs)
         mutableState.value = current.copy(playing = true)
         startTicker()
+        if (voiceClip) proximity.start()
     }
 
     private fun play(messageId: String, path: String, stickerSound: Boolean) {
@@ -121,11 +135,60 @@ class VoicePlayer {
             return
         }
         player = nextPlayer
+        this.path = path
         val source = if (stickerSound) null else describe?.invoke(messageId)
+        voiceClip = !stickerSound && (source?.isVoiceNote ?: true)
         mutableState.value = State(messageId, true, 0, nextPlayer.duration, ++run, speed, source)
         anchor(0)
         startTicker()
         if (!stickerSound) onClipStarted?.invoke(messageId)
+        if (voiceClip) proximity.start()
+    }
+
+    /** Moves the sound to the earpiece while the phone is at the ear, and back to the speaker after. */
+    private fun setEarpiece(on: Boolean) {
+        if (earpiece == on) return
+        if (on && !proximity.routeToEarpiece()) return
+        earpiece = on
+        if (!on) proximity.releaseRoute()
+        rebuildPlayer()
+    }
+
+    /**
+     * A MediaPlayer's output cannot be changed once it plays, so the clip carries on from the same
+     * place in a new one made for the earpiece (voice-call audio) or for the speaker.
+     */
+    private fun rebuildPlayer() {
+        val old = player ?: return
+        val source = path ?: return
+        val current = mutableState.value
+        val wasPlaying = current.playing
+        val position = current.positionMs
+        val next = MediaPlayer()
+        try {
+            if (earpiece) {
+                next.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+            }
+            next.setDataSource(source)
+            next.prepare()
+            next.setOnCompletionListener { stop() }
+            if (position > 0) next.seekTo(position)
+            if (wasPlaying) {
+                applySpeed(next)
+                next.start()
+            }
+        } catch (_: Exception) {
+            runCatching { next.release() }
+            return
+        }
+        player = next
+        runCatching { old.release() }
+        anchor(position)
     }
 
     /** Jump to [fraction] (0..1) of the current clip. Works while playing or paused. */
@@ -185,6 +248,10 @@ class VoicePlayer {
 
     fun stop() {
         ticker?.cancel()
+        proximity.stop()
+        earpiece = false
+        voiceClip = false
+        path = null
         runCatching { player?.release() }
         player = null
         mutableState.value = State(run = run, speed = speed)
