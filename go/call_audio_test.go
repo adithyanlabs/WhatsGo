@@ -8,7 +8,7 @@ import (
 func TestPCM16ConversionAndBackpressure(t *testing.T) {
 	ac := &activeCall{audioFrames: make(chan []byte, 4), audioDone: make(chan struct{})}
 	for i := 0; i < 5; i++ {
-		ac.sendAudio([]float32{-1, 0, 1})
+		ac.sendAudio(nil, []float32{-1, 0, 1}, false)
 	}
 	if ac.audioDrops.Load() != 1 {
 		t.Fatalf("drops = %d", ac.audioDrops.Load())
