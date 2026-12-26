@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 
 /** Width of one destination; the indicator slides across these. */
 private val NavItemWidth = 74.dp
@@ -72,10 +73,11 @@ fun FloatingBottomNav(
             Box(
                 Modifier.matchParentSize().drawBehind {
                     val width = NavItemWidth.toPx()
+                    val index = if (layoutDirection == LayoutDirection.Rtl) BottomDest.entries.lastIndex - position else position
                     val stretch = minOf(abs(selected.ordinal - position), 1f) * 18.dp.toPx()
                     drawRoundRect(
                         color = indicator,
-                        topLeft = Offset(position * width - stretch / 2, 0f),
+                        topLeft = Offset(index * width - stretch / 2, 0f),
                         size = Size(width + stretch, size.height),
                         cornerRadius = CornerRadius(size.height / 2)
                     )

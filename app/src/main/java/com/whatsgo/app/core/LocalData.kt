@@ -1,6 +1,8 @@
 package com.whatsgo.app.core
 
 import android.content.Context
+import com.whatsgo.app.core.call.CallRecordings
+import com.whatsgo.app.core.call.VoicemailGreeting
 import java.io.File
 
 private val ENGINE_FILES = listOf("whatsgo.db", "whatsgo.db-shm", "whatsgo.db-wal")
@@ -13,9 +15,12 @@ internal fun deleteEngineFiles(context: Context) = ENGINE_FILES.forEach { name -
     if (file.exists() && !file.delete()) error("Could not delete $name")
 }
 
-internal fun deleteDataDirs(context: Context) = DATA_DIRS.forEach { name ->
-    val dir = File(context.filesDir, name)
-    if (dir.exists() && !dir.deleteRecursively()) error("Could not delete $name")
+internal fun deleteDataDirs(context: Context) {
+    val dirs = DATA_DIRS.map { File(context.filesDir, it) } +
+        listOf(CallRecordings.dir(context), VoicemailGreeting.dir(context))
+    val failed = dirs.filter { it.exists() && !it.deleteRecursively() }
+    CallRecordings.changed()
+    check(failed.isEmpty()) { "Could not delete ${failed.joinToString { it.name }}" }
 }
 
 /** Remembers that a logout left files behind. */

@@ -1,13 +1,14 @@
 package com.whatsgo.app.core.db
 
-import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.whatsgo.app.core.db.AppDatabase.Companion.addAppMigrations
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +35,10 @@ class AppDatabaseMigrationTest {
         context.deleteDatabase("migration-thirteen.db")
         context.deleteDatabase("migration-twelve.db")
         context.deleteDatabase("migration-twenty-one.db")
+        context.deleteDatabase("migration-twenty-five.db")
+        context.deleteDatabase("migration-twenty-four.db")
+        context.deleteDatabase("migration-twenty-seven.db")
+        context.deleteDatabase("migration-twenty-six.db")
         context.deleteDatabase("migration-twenty-three.db")
         context.deleteDatabase("migration-twenty-two.db")
         context.deleteDatabase("migration-twenty.db")
@@ -173,12 +178,7 @@ class AppDatabaseMigrationTest {
         }
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration-early-ten.db")
-            .addMigrations(
-                AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13,
-                AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17, AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20,
-                AppDatabase.MIGRATION_20_21, AppDatabase.MIGRATION_21_22, AppDatabase.MIGRATION_22_23,
-                AppDatabase.MIGRATION_23_24, AppDatabase.MIGRATION_24_25
-            )
+            .addAppMigrations()
             .build()
         try {
             assertEquals("early history", runBlocking { db.messageDao().getById("keep10")?.text })
@@ -312,6 +312,64 @@ class AppDatabaseMigrationTest {
             db.query("SELECT COUNT(*) FROM poll_votes").use { cursor ->
                 assertEquals(true, cursor.moveToFirst())
                 assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test fun twentySixKeepsPollsAndStickersAndAddsVoicemails() {
+        val name = "migration-twenty-six.db"
+        helper.createDatabase(name, 26).use { db ->
+            db.execSQL("""INSERT INTO messages (messageId, chatJid, senderJid, text, timestamp, fromMe, isRead, status, pollOptions, pollSelectable)
+                VALUES ('poll', 'chat', 'sender', 'before voicemail', 1, 0, 0, 'sent', '["Yes","No"]', 1)""")
+            db.execSQL("INSERT INTO poll_votes (pollId, voterJid, hashes, timestamp) VALUES ('poll', 'voter', '[\"vote-hash\"]', 2)")
+            db.execSQL("""INSERT INTO stickers (id, url, directPath, mediaKey, fileEncSha256, fileSha256, fileLength, mimetype, animated, width, height, localPath, isFavorite, lastUsed, receivedAt)
+                VALUES ('sticker', '', '', X'', X'', X'', 3, 'image/webp', 0, 10, 10, '/stickers/s.webp', 1, 2, 1)""")
+        }
+        helper.runMigrationsAndValidate(name, 27, true, AppDatabase.MIGRATION_26_27).use { db ->
+            db.query("SELECT text, pollOptions, pollSelectable FROM messages WHERE messageId = 'poll'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("before voicemail", cursor.getString(0))
+                assertEquals("[\"Yes\",\"No\"]", cursor.getString(1))
+                assertEquals(1, cursor.getInt(2))
+            }
+            db.query("SELECT hashes FROM poll_votes WHERE pollId = 'poll' AND voterJid = 'voter'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("[\"vote-hash\"]", cursor.getString(0))
+            }
+            db.query("SELECT localPath, isFavorite FROM stickers WHERE id = 'sticker'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("/stickers/s.webp", cursor.getString(0))
+                assertEquals(1, cursor.getInt(1))
+            }
+            db.query("SELECT COUNT(*) FROM voicemails").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test fun twentySevenIndexesMediaAndKeepsMediaAndVoicemails() {
+        val name = "migration-twenty-seven.db"
+        helper.createDatabase(name, 27).use { db ->
+            db.execSQL("""INSERT INTO messages (messageId, chatJid, senderJid, text, timestamp, fromMe, isRead, status, mediaType, mediaFileEncSha256, mediaFileSha256, mediaLocalPath)
+                VALUES ('media', 'chat', 'sender', '', 1, 0, 0, 'sent', 'image', X'0102', X'0304', '/media/photo.jpg')""")
+            db.execSQL("INSERT INTO voicemails (callId, peerJid, path, durationSec, createdAt, heard) VALUES ('call', 'sender', '/voicemails/call.m4a', 12, 2, 1)")
+        }
+        helper.runMigrationsAndValidate(name, 28, true, AppDatabase.MIGRATION_27_28).use { db ->
+            db.query("SELECT mediaType, mediaFileEncSha256, mediaFileSha256, mediaLocalPath FROM messages WHERE messageId = 'media'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("image", cursor.getString(0))
+                assertArrayEquals(byteArrayOf(1, 2), cursor.getBlob(1))
+                assertArrayEquals(byteArrayOf(3, 4), cursor.getBlob(2))
+                assertEquals("/media/photo.jpg", cursor.getString(3))
+            }
+            db.query("SELECT peerJid, path, durationSec, createdAt, heard FROM voicemails WHERE callId = 'call'").use { cursor ->
+                assertEquals(true, cursor.moveToFirst())
+                assertEquals("sender", cursor.getString(0))
+                assertEquals("/voicemails/call.m4a", cursor.getString(1))
+                assertEquals(12, cursor.getInt(2))
+                assertEquals(2L, cursor.getLong(3))
+                assertEquals(1, cursor.getInt(4))
             }
         }
     }

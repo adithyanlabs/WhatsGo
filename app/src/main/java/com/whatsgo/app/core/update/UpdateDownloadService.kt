@@ -125,6 +125,7 @@ class UpdateDownloadService : Service() {
     }
 
     private fun progressNotification(version: String, pct: Int): Notification {
+        val localized = ContextCompat.getContextForLanguage(this)
         val cancel = PendingIntent.getService(
             this, 12,
             Intent(this, UpdateDownloadService::class.java).setAction(ACTION_CANCEL),
@@ -132,8 +133,8 @@ class UpdateDownloadService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(getString(R.string.ui_downloading_whatsgo_x, version))
-            .setContentText("$pct%")
+            .setContentTitle(localized.getString(R.string.ui_downloading_whatsgo_x, version))
+            .setContentText(localized.getString(R.string.ui_percent_x, pct))
             .setProgress(100, pct, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -141,15 +142,15 @@ class UpdateDownloadService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openApp())
-            .addAction(0, "Cancel", cancel)
+            .addAction(0, localized.getString(R.string.ui_cancel), cancel)
             .build()
     }
 
     private fun readyNotification(version: String, path: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_READY)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(getString(R.string.ui_update_ready))
-            .setContentText(getString(R.string.ui_whatsgo_x_downloaded_tap_to_install, version))
+            .setContentTitle(ContextCompat.getString(this, R.string.ui_update_ready))
+            .setContentText(ContextCompat.getContextForLanguage(this).getString(R.string.ui_whatsgo_x_downloaded_tap_to_install, version))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -159,8 +160,8 @@ class UpdateDownloadService : Service() {
     private fun failedNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_READY)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(getString(R.string.ui_update_failed))
-            .setContentText(getString(R.string.ui_couldn_t_download_the_update_open))
+            .setContentTitle(ContextCompat.getString(this, R.string.ui_update_failed))
+            .setContentText(ContextCompat.getString(this, R.string.ui_couldn_t_download_the_update_open))
             .setAutoCancel(true)
             .setContentIntent(openApp())
             .build()

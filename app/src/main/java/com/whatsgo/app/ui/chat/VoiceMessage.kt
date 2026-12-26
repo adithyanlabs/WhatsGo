@@ -79,7 +79,7 @@ internal fun VoiceMessagePlayer(
                 AudioSeekTrack(
                     messageId = messageId, path = media.urlOrPath, canSeek = canSeek,
                     playback = playback, scrub = scrub, onLongClick = onLongClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f), isVoiceNote = true
                 ) { fraction, handleWidth ->
                     val step = size.width / bars.size
                     val barWidth = step * 0.58f

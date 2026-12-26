@@ -5,12 +5,13 @@ go 1.26.5
 require (
 	github.com/beeper/argo-go v1.1.2
 	github.com/elliotchance/orderedmap/v3 v3.1.0
-	github.com/polymorfa/hypermeow v0.0.0-20261204202936-441faed86d3a
+	github.com/polymorfa/hypermeow v0.0.0-20261217131137-56edee16afc1
 	github.com/purpshell/meowcaller v0.0.0-20261208073839-59cb69003f2b
 	modernc.org/sqlite v1.62.0
 )
 
 require (
+	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect

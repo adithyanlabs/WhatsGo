@@ -17,6 +17,14 @@ restore() {
 }
 trap restore EXIT
 
+apply_patches() {
+    local name=$1
+    for change in patches/"$name"-*.patch; do
+        # a patch that no longer fits stops the build, so a fix is never dropped silently
+        patch -d "$work/$name" -p1 --fuzz=0 --forward --no-backup-if-mismatch < "$change"
+    done
+}
+
 patch_module() {
     local module=$1 name=$2
     go mod download "$module"
@@ -24,10 +32,7 @@ patch_module() {
     source_dir=$(go list -m -f '{{.Dir}}' "$module")
     cp -R "$source_dir" "$work/$name"
     chmod -R u+w "$work/$name"
-    for change in patches/"$name"-*.patch; do
-        # a patch that no longer fits stops the build, so a fix is never dropped silently
-        patch -d "$work/$name" -p1 --fuzz=0 --forward --no-backup-if-mismatch < "$change"
-    done
+    apply_patches "$name"
     go mod edit -replace "$module=$work/$name"
 }
 
@@ -37,6 +42,9 @@ if [ ! -f "$meowcaller_dir/go.mod" ]; then
     echo "meowcaller fork not found at $meowcaller_dir (set MEOWCALLER_DIR)" >&2
     exit 1
 fi
-go mod edit -replace "github.com/purpshell/meowcaller=$(cd "$meowcaller_dir" && pwd)"
+mkdir "$work/meowcaller"
+tar -C "$meowcaller_dir" --exclude=./.git -cf - . | tar -C "$work/meowcaller" -xf -
+apply_patches meowcaller
+go mod edit -replace "github.com/purpshell/meowcaller=$work/meowcaller"
 
 gomobile bind -ldflags="-s -w" "$@" .

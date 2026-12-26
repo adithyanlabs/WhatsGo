@@ -133,14 +133,16 @@ class HistorySyncService : Service() {
     }
 
     private fun copyCode(code: String) {
+        val localized = ContextCompat.getContextForLanguage(this)
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Pairing code", code))
+        cm.setPrimaryClip(ClipData.newPlainText(localized.getString(R.string.login_pairing_code), code))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(this, getString(R.string.ui_code_copied), Toast.LENGTH_SHORT).show()
+            Toast.makeText(localized, localized.getString(R.string.ui_code_copied), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun buildNotification(s: Ui): Notification {
+        val localized = ContextCompat.getContextForLanguage(this)
         val openApp = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).addFlags(
@@ -162,39 +164,41 @@ class HistorySyncService : Service() {
         when (s.phase) {
             Phase.LINKING -> {
                 if (s.code != null) {
-                    b.setContentTitle(getString(R.string.ui_whatsapp_pairing_code))
+                    b.setContentTitle(localized.getString(R.string.ui_whatsapp_pairing_code))
                         .setContentText(s.code)
                         .setStyle(
                             NotificationCompat.BigTextStyle().bigText(
-                                "${s.code}\nPhone: Linked Devices → Link with phone number."
+                                localized.getString(R.string.link_notification_code, s.code)
                             )
                         )
-                        .addAction(0, "Copy", actionIntent(ACTION_COPY, 1))
+                        .addAction(0, localized.getString(R.string.ui_copy), actionIntent(ACTION_COPY, 1))
                 } else {
-                    b.setContentTitle(getString(R.string.ui_linking_whatsapp))
-                        .setContentText(getString(R.string.ui_waiting_for_you_to_link_this))
+                    b.setContentTitle(localized.getString(R.string.ui_linking_whatsapp))
+                        .setContentText(localized.getString(R.string.ui_waiting_for_you_to_link_this))
                 }
                 b.setProgress(0, 0, true)
             }
             Phase.SYNCING -> {
                 val p = s.progress
-                b.setContentTitle(getString(R.string.ui_syncing_chats))
+                b.setContentTitle(localized.getString(R.string.ui_syncing_chats))
                     .setContentText(
                         buildString {
-                            if (s.chats > 0) append("${s.chats} chats")
+                            if (s.chats > 0) {
+                                append(localized.resources.getQuantityString(R.plurals.sync_notification_chats, s.chats, s.chats))
+                            }
                             if (p != null) {
                                 if (isNotEmpty()) append(" · ")
-                                append("$p%")
+                                append(localized.getString(R.string.ui_percent_x, p))
                             }
-                            if (isEmpty()) append(getString(R.string.ui_getting_your_messages))
+                            if (isEmpty()) append(localized.getString(R.string.ui_getting_your_messages))
                         }
                     )
                     .setProgress(100, p ?: 0, p == null)
             }
             Phase.OFFLINE -> {
-                b.setContentTitle(getString(R.string.ui_loading_new_messages))
+                b.setContentTitle(localized.getString(R.string.ui_loading_new_messages))
                     .setContentText(
-                        if (s.total > 0) "${minOf(s.done, s.total)} / ${s.total}" else getString(R.string.ui_catching_up)
+                        if (s.total > 0) "${minOf(s.done, s.total)} / ${s.total}" else localized.getString(R.string.ui_catching_up)
                     )
                     .setProgress(s.total, minOf(s.done, s.total), s.total <= 0)
             }
@@ -214,7 +218,7 @@ class HistorySyncService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, getString(R.string.ui_linking_sync), NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, ContextCompat.getString(this, R.string.ui_linking_sync), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }

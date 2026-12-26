@@ -31,6 +31,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -385,7 +386,7 @@ internal fun WallpaperSetting(
                             modifier = Modifier.size(20.dp))
                     }
                 } else {
-                    Icon(Icons.Filled.ChevronRight, null,
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                 }
             }

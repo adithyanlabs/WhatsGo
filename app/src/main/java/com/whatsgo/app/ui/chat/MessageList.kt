@@ -4,6 +4,7 @@ package com.whatsgo.app.ui.chat
 import com.whatsgo.app.core.groupInviteCode
 import com.whatsgo.app.core.MENTION_PATTERN
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 
 import androidx.compose.ui.text.style.ResolvedTextDirection
@@ -355,6 +356,7 @@ private class NewMessageTracker {
 @Composable
 private fun rememberMessageEntrance(play: Boolean, isMine: Boolean): Modifier {
     val pop = remember { Animatable(if (play) 0f else 1f) }
+    val fromRight = isMine != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     LaunchedEffect(Unit) {
         if (pop.value < 1f) pop.animateTo(1f, spatialFast())
     }
@@ -364,8 +366,8 @@ private fun rememberMessageEntrance(play: Boolean, isMine: Boolean): Modifier {
         val sc = 0.88f + 0.12f * p
         scaleX = sc
         scaleY = sc
-        translationX = (1f - p) * 12.dp.toPx() * (if (isMine) 1f else -1f)
-        transformOrigin = TransformOrigin(if (isMine) 1f else 0f, 1f)
+        translationX = (1f - p) * 12.dp.toPx() * (if (fromRight) 1f else -1f)
+        transformOrigin = TransformOrigin(if (fromRight) 1f else 0f, 1f)
     }
 }
 
@@ -389,6 +391,7 @@ fun SwipeableMessageBubble(
     channelPost: Boolean = false
 ) {
     val maxDragPx = 120f
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val offsetX = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
     val dragProgress = (abs(offsetX.value) / maxDragPx).coerceIn(0f, 1f)
@@ -440,7 +443,7 @@ fun SwipeableMessageBubble(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(message.isMine, selectionMode, message.isDeleted, channelPost) {
+                .pointerInput(message.isMine, selectionMode, message.isDeleted, channelPost, direction) {
                     if (channelPost || selectionMode || (message.isDeleted && !message.showDeletedContent)) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -450,7 +453,7 @@ fun SwipeableMessageBubble(
                         onDragCancel = { coroutineScope.launch { offsetX.animateTo(0f, spatialFast()) } },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            val proposed = offsetX.value + dragAmount
+                            val proposed = offsetX.value + dragAmount * direction
                             val clamped = if (message.isMine) proposed.coerceIn(-maxDragPx, 0f) else proposed.coerceIn(0f, maxDragPx)
                             coroutineScope.launch { offsetX.snapTo(clamped) }
                         }

@@ -13,6 +13,9 @@ import com.whatsgo.app.core.ViewOnceKind
 import com.whatsgo.app.ui.chat.bubbleLabelRes
 
 import android.app.Application
+import android.content.res.Resources
+import android.os.LocaleList
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.whatsgo.app.core.PhoneFormatter
@@ -53,6 +56,8 @@ private data class TypingPreview(
     val startedAtMs: Long
 )
 
+private data class PreviewLanguage(val locales: LocaleList, val resources: Resources)
+
 @OptIn(FlowPreview::class)
 class ChatListViewModel(
     app: Application,
@@ -60,7 +65,16 @@ class ChatListViewModel(
     private val session: ChatSession,
     private val settingsRepo: SettingsRepository
 ) : AndroidViewModel(app) {
-    private fun str(id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
+    private val previewLanguage = MutableStateFlow(
+        ContextCompat.getContextForLanguage(app).resources.let { PreviewLanguage(it.configuration.locales, it) }
+    )
+
+    internal fun updatePreviewLanguage(resources: Resources) {
+        val locales = resources.configuration.locales
+        if (previewLanguage.value.locales != locales) previewLanguage.value = PreviewLanguage(locales, resources)
+    }
+
+    private fun str(id: Int, vararg args: Any): String = previewLanguage.value.resources.getString(id, *args)
 
     /** Percent of the first history sync done, null when none is running. */
     val historyProgress: kotlinx.coroutines.flow.StateFlow<Int?> = session.historyProgress
@@ -108,8 +122,9 @@ class ChatListViewModel(
         db.channelDao().observeAll(),
         summariesFlow,
         contactsFlow,
-        settingsRepo.observeBoolean("anti_delete_messages", false)
-    ) { chans, sums, contacts, antiDelete ->
+        settingsRepo.observeBoolean("anti_delete_messages", false),
+        previewLanguage
+    ) { chans, sums, contacts, antiDelete, _ ->
         val sumBy = sums.associateBy { it.chatJid }
         val avatarBy = contacts.associate { it.jid to it.avatarPath }
         chans.map { ch ->
@@ -183,8 +198,9 @@ class ChatListViewModel(
                 summariesFlow,
                 contactsFlow,
                 settingsRepo.observeBoolean("anti_delete_messages", false),
-                chatStatesFlow
-            ) { allSummaries, contacts, antiDelete, states ->
+                chatStatesFlow,
+                previewLanguage
+            ) { allSummaries, contacts, antiDelete, states, _ ->
                 val summaries = allSummaries.filter { !it.chatJid.endsWith("@newsletter") }
                 val byJid = contacts.associateBy { it.jid }
                 val messageChats = summaries.map { s -> toChatItem(s, byJid[s.chatJid], antiDelete) }

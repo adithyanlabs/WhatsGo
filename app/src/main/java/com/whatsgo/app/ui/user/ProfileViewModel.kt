@@ -3,6 +3,7 @@ package com.whatsgo.app.ui.user
 import com.whatsgo.app.R
 
 import android.app.Application
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,7 +27,8 @@ class ProfileViewModel(
     private val session: ChatSession,
     private val repo: ProfileRepository
 ) : AndroidViewModel(app) {
-    private fun str(id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
+    private fun str(id: Int, vararg args: Any): String =
+        ContextCompat.getContextForLanguage(getApplication<Application>()).getString(id, *args)
 
     val profile: StateFlow<UserProfile> = repo.profile
         .stateIn(

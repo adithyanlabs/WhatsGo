@@ -298,7 +298,7 @@ private fun MainButton(label: String, busy: Boolean = false, onClick: () -> Unit
 
 private fun copyNumber(context: Context, number: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("Phone number", number))
+    clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.ui_phone_number), number))
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Toast.makeText(context, context.getString(R.string.ui_copied), Toast.LENGTH_SHORT).show()
     }

@@ -285,7 +285,7 @@ internal fun rememberVoicemailDownload(): (VoicemailRow) -> Unit {
     return { row ->
         if (Build.VERSION.SDK_INT < 29) {
             pending = row
-            picker.launch(voicemailFileName(row))
+            picker.launch(voicemailFileName(context, row))
         } else scope.launch {
             val ok = exportVoicemail(context, row)
             Toast.makeText(
@@ -296,10 +296,12 @@ internal fun rememberVoicemailDownload(): (VoicemailRow) -> Unit {
     }
 }
 
-private fun voicemailFileName(row: VoicemailRow): String {
-    val who = row.peerName.ifBlank { if (row.recording) "call" else "voicemail" }.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifBlank { "call" }
+private fun voicemailFileName(context: Context, row: VoicemailRow): String {
+    val label = context.getString(if (row.recording) R.string.call_recording_status else R.string.voicemail_title)
+    val unsafe = Regex("[^\\p{L}\\p{M}\\p{N} _-]")
+    val who = row.peerName.replace(unsafe, "").trim()
     val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm", java.util.Locale.US).format(java.util.Date(row.createdAt))
-    return (if (row.recording) "Call recording " else "Voicemail ") + "$who $stamp.wav"
+    return listOf(label.replace(unsafe, "").trim(), who, "$stamp.wav").filter(String::isNotBlank).joinToString(" ")
 }
 
 @androidx.annotation.RequiresApi(29)
@@ -307,7 +309,7 @@ private suspend fun exportVoicemail(context: Context, row: VoicemailRow): Boolea
     runCatching {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, voicemailFileName(row))
+            put(MediaStore.Downloads.DISPLAY_NAME, voicemailFileName(context, row))
             put(MediaStore.Downloads.MIME_TYPE, "audio/wav")
             put(MediaStore.Downloads.RELATIVE_PATH, "Download/WhatsGo")
             put(MediaStore.Downloads.IS_PENDING, 1)

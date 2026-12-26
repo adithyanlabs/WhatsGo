@@ -48,6 +48,7 @@ import coil3.request.ImageRequest
 import com.whatsgo.app.R
 import com.whatsgo.app.core.ViewOnceContent
 import com.whatsgo.app.core.ViewOnceKind
+import com.whatsgo.app.data.media.VoiceNotePlayback
 
 @Composable
 internal fun ViewOnceToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
@@ -267,24 +268,35 @@ internal fun ViewOnceViewer(
                         is ViewOnceContent.Media -> {
                             val uri = remember(content) { Uri.fromFile(content.file) }
                             if (content.kind == ViewOnceKind.VOICE) {
-                                val player = rememberAttachmentPlayer()
-                                DisposableEffect(player) {
+                                val context = LocalContext.current.applicationContext
+                                val sharedPlayer = LocalVoicePlayer.current
+                                val note = remember(context, uri) { VoiceNotePlayback(context) }
+                                val player = note.player
+                                DisposableEffect(note) {
                                     val listener = object : Player.Listener {
                                         override fun onPlaybackStateChanged(playbackState: Int) {
                                             if (playbackState == Player.STATE_ENDED && !content.saved) latestDismiss()
                                         }
                                     }
                                     player.addListener(listener)
-                                    onDispose { player.removeListener(listener) }
+                                    onDispose {
+                                        player.removeListener(listener)
+                                        note.release()
+                                    }
                                 }
-                                LaunchedEffect(player, uri) { player.preview(uri, true) }
+                                LaunchedEffect(note) {
+                                    sharedPlayer.pause()
+                                    player.preview(uri, false)
+                                    note.play()
+                                }
                                 Surface(
                                     shape = MaterialTheme.shapes.extraLarge,
                                     color = MaterialTheme.colorScheme.secondaryContainer
                                 ) {
                                     AttachmentPlaybackControls(
                                         player, Modifier.fillMaxWidth().padding(16.dp), seekable = content.saved,
-                                        errorLabel = R.string.attachment_view_once_primary_device
+                                        errorLabel = R.string.attachment_view_once_primary_device,
+                                        canStart = note::canStart
                                     )
                                 }
                             } else if (content.kind == ViewOnceKind.VIDEO) {

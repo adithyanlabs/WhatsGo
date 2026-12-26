@@ -223,6 +223,7 @@ internal fun AudioSeekTrack(
     scrub: MutableState<Float?>,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isVoiceNote: Boolean = false,
     draw: DrawScope.(fraction: Float, handleWidth: Float) -> Unit
 ) {
     val player = LocalVoicePlayer.current
@@ -237,7 +238,7 @@ internal fun AudioSeekTrack(
             contentDescription = label
             progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
             setProgress { target ->
-                player.seekOrPlayFrom(messageId, path, target)
+                player.seekOrPlayFrom(messageId, path, target, isVoiceNote)
                 true
             }
         }
@@ -248,17 +249,17 @@ internal fun AudioSeekTrack(
             .height(AUDIO_BUTTON_SIZE)
             .then(seekSemantics)
             .padding(horizontal = 6.dp)
-            .pointerInput(canSeek, messageId, path) {
+            .pointerInput(canSeek, messageId, path, isVoiceNote) {
                 if (!canSeek) return@pointerInput
                 detectTapGestures(
                     onLongPress = { longClick() },
                     onTap = { at ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        player.seekOrPlayFrom(messageId, path, (at.x / size.width).coerceIn(0f, 1f))
+                        player.seekOrPlayFrom(messageId, path, (at.x / size.width).coerceIn(0f, 1f), isVoiceNote)
                     }
                 )
             }
-            .pointerInput(canSeek, messageId, path) {
+            .pointerInput(canSeek, messageId, path, isVoiceNote) {
                 if (!canSeek) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = {
@@ -270,7 +271,7 @@ internal fun AudioSeekTrack(
                         scrub.value = (change.position.x / size.width).coerceIn(0f, 1f)
                     },
                     onDragEnd = {
-                        scrub.value?.let { player.seekOrPlayFrom(messageId, path, it) }
+                        scrub.value?.let { player.seekOrPlayFrom(messageId, path, it, isVoiceNote) }
                         scrub.value = null
                     },
                     onDragCancel = { scrub.value = null }

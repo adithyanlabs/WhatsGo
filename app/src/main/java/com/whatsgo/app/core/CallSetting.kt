@@ -1,5 +1,11 @@
 package com.whatsgo.app.core
 
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.whatsgo.app.data.appSettingsDataStore
+import kotlinx.coroutines.flow.first
+
 /** Whether calls work in the app: incoming calls ring and calls can be placed. Off by default. */
 const val CALLS_ENABLED_KEY = "calls_enabled"
 
@@ -36,6 +42,23 @@ const val CALL_VM_RECORD_KEY = "call_voicemail_record_from"
 const val CALL_VM_RECORD_BEEP = "beep"
 const val CALL_VM_RECORD_ANSWER = "answer"
 
+internal data class VoicemailRecordingSettings(
+    val maxSeconds: Int,
+    val recordFromAnswer: Boolean,
+    val beep: Boolean,
+    val includeGreeting: Boolean
+)
+
+internal suspend fun Context.voicemailRecordingSettings(): VoicemailRecordingSettings {
+    val prefs = appSettingsDataStore.data.first()
+    return VoicemailRecordingSettings(
+        maxSeconds = prefs[stringPreferencesKey(CALL_VM_MAX_KEY)]?.toIntOrNull()?.takeIf { it > 0 } ?: 60,
+        recordFromAnswer = prefs[stringPreferencesKey(CALL_VM_RECORD_KEY)] == CALL_VM_RECORD_ANSWER,
+        beep = prefs[booleanPreferencesKey(CALL_VM_BEEP_KEY)] ?: true,
+        includeGreeting = prefs[booleanPreferencesKey(CALL_VM_GREETING_REC_KEY)] ?: true
+    )
+}
+
 const val CALL_RULE_OFF = "off"
 const val CALL_RULE_ALL = "all"
 const val CALL_RULE_SELECTED = "selected"
@@ -60,10 +83,6 @@ object CallPrefs {
     @Volatile var busy = CallRule(CALL_RULE_OFF, emptySet())
     @Volatile var voicemail = CallRule(CALL_RULE_OFF, emptySet())
     @Volatile var voicemailDelaySec = 20
-    @Volatile var voicemailMaxSec = 60
-    @Volatile var voicemailRecordFromAnswer = false
-    @Volatile var voicemailBeep = true
-    @Volatile var voicemailRecordGreeting = true
     @Volatile var ring = true
     @Volatile var vibrate = true
     @Volatile var fullScreen = true

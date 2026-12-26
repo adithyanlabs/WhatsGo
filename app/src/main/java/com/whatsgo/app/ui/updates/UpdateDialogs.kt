@@ -67,7 +67,7 @@ fun UpdateDialogs(viewModel: UpdateViewModel) {
                     Text(stringResource(R.string.ui_what_s_new), style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        s.info.notes,
+                        s.info.notes.ifBlank { stringResource(R.string.ui_no_release_notes) },
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .heightIn(max = 240.dp)

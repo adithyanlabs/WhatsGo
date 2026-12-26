@@ -49,34 +49,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.os.ConfigurationCompat
+import java.util.Locale
 
-private data class Country(val name: String, val code: String)
+private data class Country(val region: String, val code: String) {
+    fun name(locale: Locale): String = Locale.Builder().setRegion(region).build().getDisplayCountry(locale)
+}
 
 private val countries = listOf(
-    Country("India", "+91"),
-    Country("United States", "+1"),
-    Country("Canada", "+1"),
-    Country("United Kingdom", "+44"),
-    Country("United Arab Emirates", "+971"),
-    Country("Saudi Arabia", "+966"),
-    Country("Qatar", "+974"),
-    Country("Kuwait", "+965"),
-    Country("Oman", "+968"),
-    Country("Bahrain", "+973"),
-    Country("Australia", "+61"),
-    Country("Pakistan", "+92"),
-    Country("Bangladesh", "+880"),
-    Country("Sri Lanka", "+94"),
-    Country("Nepal", "+977"),
-    Country("Singapore", "+65"),
-    Country("Malaysia", "+60"),
-    Country("Indonesia", "+62"),
-    Country("Germany", "+49"),
-    Country("France", "+33")
+    Country("IN", "+91"),
+    Country("US", "+1"),
+    Country("CA", "+1"),
+    Country("GB", "+44"),
+    Country("AE", "+971"),
+    Country("SA", "+966"),
+    Country("QA", "+974"),
+    Country("KW", "+965"),
+    Country("OM", "+968"),
+    Country("BH", "+973"),
+    Country("AU", "+61"),
+    Country("PK", "+92"),
+    Country("BD", "+880"),
+    Country("LK", "+94"),
+    Country("NP", "+977"),
+    Country("SG", "+65"),
+    Country("MY", "+60"),
+    Country("ID", "+62"),
+    Country("DE", "+49"),
+    Country("FR", "+33")
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,7 +107,10 @@ fun CountryCodePicker(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Text(selected, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(
+                selected, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr)
+            )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = stringResource(com.whatsgo.app.R.string.ui_pick_country_code))
         }
     }
@@ -111,14 +120,18 @@ fun CountryCodePicker(
         var query by rememberSaveable { mutableStateOf("") }
         val focusRequester = remember { FocusRequester() }
 
-        val digits = query.filter { it.isDigit() }
+        val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ENGLISH
+        val digits = query.mapNotNull(Char::digitToIntOrNull).joinToString("")
         val numericQuery = query.isNotEmpty() && query.all { it.isDigit() || it == '+' }
 
-        val filtered = remember(query) {
+        val filtered = remember(query, locale) {
             when {
                 query.isBlank() -> countries
                 numericQuery -> countries.filter { it.code.removePrefix("+").startsWith(digits) }
-                else -> countries.filter { it.name.contains(query.trim(), ignoreCase = true) }
+                else -> countries.filter {
+                    it.name(locale).contains(query.trim(), ignoreCase = true) ||
+                        it.name(Locale.ENGLISH).contains(query.trim(), ignoreCase = true)
+                }
             }
         }
         val showCustom = numericQuery && digits.isNotEmpty() && digits.length <= 4 &&
@@ -179,7 +192,7 @@ fun CountryCodePicker(
                     }
                     items(filtered) { c ->
                         ListItem(
-                            headlineContent = { Text(c.name) },
+                            headlineContent = { Text(c.name(locale)) },
                             trailingContent = {
                                 Text(
                                     c.code,

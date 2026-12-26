@@ -42,7 +42,7 @@ object MessageNotifications {
         ) return
         if (Build.VERSION.SDK_INT >= 26) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, context.getString(R.string.ui_notifications), NotificationManager.IMPORTANCE_HIGH)
+                NotificationChannel(CHANNEL, ContextCompat.getString(context, R.string.ui_notifications), NotificationManager.IMPORTANCE_HIGH)
             )
         }
         val lines = chats.getOrPut(chatJid) { ArrayDeque() }
@@ -100,7 +100,7 @@ object MessageNotifications {
             context, 0, actionIntent(context, ACTION_REPLY, chatJid).putExtra(EXTRA_TITLE, title),
             PendingIntent.FLAG_UPDATE_CURRENT or mutable
         )
-        val label = context.getString(R.string.notification_reply)
+        val label = ContextCompat.getString(context, R.string.notification_reply)
         return NotificationCompat.Action.Builder(android.R.drawable.ic_menu_send, label, send)
             .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel(label).build())
             .setAllowGeneratedReplies(false)
@@ -114,7 +114,7 @@ object MessageNotifications {
             context, 0, actionIntent(context, ACTION_MARK_READ, chatJid), PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Action.Builder(
-            android.R.drawable.ic_menu_view, context.getString(R.string.notification_mark_read), mark
+            android.R.drawable.ic_menu_view, ContextCompat.getString(context, R.string.notification_mark_read), mark
         )
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)

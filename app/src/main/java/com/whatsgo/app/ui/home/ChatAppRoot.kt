@@ -101,6 +101,8 @@ fun ChatAppRoot(
     val postingStatus by updatesViewModel.posting.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
+    val locales = androidx.compose.ui.platform.LocalConfiguration.current.locales
+    LaunchedEffect(chatListViewModel, locales) { chatListViewModel.updatePreviewLanguage(resources) }
 
     val callState by CallManager.state.collectAsStateWithLifecycle()
     val showCallBanner = callState?.let { !it.expanded && !it.isTerminal } == true

@@ -99,7 +99,8 @@ internal fun AttachmentPlaybackControls(
     player: ExoPlayer,
     modifier: Modifier = Modifier,
     seekable: Boolean = true,
-    @StringRes errorLabel: Int = R.string.attachment_preview_failed
+    @StringRes errorLabel: Int = R.string.attachment_preview_failed,
+    canStart: () -> Boolean = { true }
 ) {
     val playing = attachmentPlaying(player)
     var duration by remember(player) { mutableLongStateOf(0L) }
@@ -127,7 +128,9 @@ internal fun AttachmentPlaybackControls(
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AttachmentPlayButton(playing) {
-                if (seekable || player.playbackState != Player.STATE_ENDED) player.togglePreview()
+                if ((playing || canStart()) && (seekable || player.playbackState != Player.STATE_ENDED)) {
+                    player.togglePreview()
+                }
             }
             val progress = if (duration == 0L) 0f else (position.toFloat() / duration).coerceIn(0f, 1f)
             if (seekable) {

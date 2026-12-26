@@ -40,24 +40,30 @@ object CallNotifications {
     const val ACTION_ANSWER = "com.whatsgo.app.action.CALL_ANSWER"
     const val ACTION_DECLINE = "com.whatsgo.app.action.CALL_DECLINE"
 
+    internal fun clearPrivateAudioAlerts(context: Context) {
+        val manager = NotificationManagerCompat.from(context)
+        listOf(MISSED_ID, VOICEMAIL_ID, RECORDING_ID).forEach(manager::cancel)
+    }
+
     fun ensureChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
+        val localized = ContextCompat.getContextForLanguage(ctx)
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CH_INCOMING, ctx.getString(R.string.ui_incoming_calls), NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(CH_INCOMING, localized.getString(R.string.ui_incoming_calls), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null)
                 enableVibration(false)          // CallTones rings and vibrates
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_ONGOING, ctx.getString(R.string.ui_ongoing_calls), NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CH_ONGOING, localized.getString(R.string.ui_ongoing_calls), NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_MISSED, ctx.getString(R.string.ui_missed_calls), NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CH_MISSED, localized.getString(R.string.ui_missed_calls), NotificationManager.IMPORTANCE_DEFAULT)
         )
     }
 
@@ -75,7 +81,7 @@ object CallNotifications {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val kind = if (s.isVideo) "video" else "voice"
+        val localized = ContextCompat.getContextForLanguage(ctx)
 
         val b: NotificationCompat.Builder
         if (s.stage == CallStage.INCOMING) {
@@ -85,7 +91,7 @@ object CallNotifications {
                         person, servicePi(ctx, ACTION_DECLINE, 3, s.callId), servicePi(ctx, ACTION_ANSWER, 4, s.callId)
                     )
                 )
-                .setContentText(ctx.getString(R.string.ui_incoming_whatsgo_x_call, kind))
+                .setContentText(localized.getString(if (s.isVideo) R.string.ui_incoming_video_call else R.string.ui_incoming_voice_call))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .apply {
                     val allowed = com.whatsgo.app.core.CallPrefs.fullScreen && (Build.VERSION.SDK_INT < 34 ||
@@ -99,28 +105,34 @@ object CallNotifications {
                 .addAction(
                     if (s.voicemail) NotificationCompat.Action.Builder(
                         android.R.drawable.ic_menu_call,
-                        ctx.getString(R.string.voicemail_take_over),
+                        localized.getString(R.string.voicemail_take_over),
                         servicePi(ctx, ACTION_TAKE_OVER, 5, s.callId)
                     ).build()
                     else NotificationCompat.Action.Builder(
                         android.R.drawable.ic_btn_speak_now,
-                        if (s.muted) "Unmute" else "Mute",
+                        localized.getString(if (s.muted) R.string.ui_unmute else R.string.ui_mute),
                         servicePi(ctx, ACTION_MUTE, 2, s.callId)
                     ).build()
                 )
             if (s.stage == CallStage.ACTIVE) {
                 b.setUsesChronometer(true).setShowWhen(true).setWhen(s.activeSinceWall)
                 b.setContentText(
-                    if (s.voicemail) ctx.getString(R.string.voicemail_taking_message)
-                    else if (s.recording) ctx.getString(R.string.call_recording_status)
-                    else if (s.reconnecting) ctx.getString(R.string.ui_reconnecting) else ctx.getString(R.string.ui_ongoing_whatsgo_x_call, kind)
+                    localized.getString(
+                        when {
+                            s.voicemail -> R.string.voicemail_taking_message
+                            s.recording -> R.string.call_recording_status
+                            s.reconnecting -> R.string.ui_reconnecting
+                            s.isVideo -> R.string.ui_video_call
+                            else -> R.string.ui_voice_call
+                        }
+                    )
                 )
             } else {
                 b.setContentText(
                     when (s.stage) {
-                        CallStage.CALLING -> ctx.getString(R.string.ui_calling)
-                        CallStage.RINGING -> ctx.getString(R.string.ui_ringing)
-                        else -> ctx.getString(R.string.ui_connecting)
+                        CallStage.CALLING -> localized.getString(R.string.ui_calling)
+                        CallStage.RINGING -> localized.getString(R.string.ui_ringing)
+                        else -> localized.getString(R.string.ui_connecting)
                     }
                 )
             }
@@ -153,7 +165,7 @@ object CallNotifications {
             MISSED_ID,
             NotificationCompat.Builder(ctx, CH_MISSED)
                 .setSmallIcon(android.R.drawable.sym_call_missed)
-                .setContentTitle(ctx.getString(R.string.ui_missed_call))
+                .setContentTitle(ContextCompat.getString(ctx, R.string.ui_missed_call))
                 .setContentText(name)
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
                 .setAutoCancel(true)
@@ -165,6 +177,7 @@ object CallNotifications {
     @SuppressLint("MissingPermission")
     fun showVoicemail(ctx: Context, name: String, seconds: Int) {
         if (!canNotify(ctx)) return
+        val localized = ContextCompat.getContextForLanguage(ctx)
         ensureChannels(ctx)
         val open = PendingIntent.getActivity(
             ctx, 6, Intent(ctx, MainActivity::class.java).setAction(ACTION_OPEN_VOICEMAIL)
@@ -175,8 +188,8 @@ object CallNotifications {
             VOICEMAIL_ID,
             NotificationCompat.Builder(ctx, CH_MISSED)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(ctx.getString(R.string.voicemail_notification_title, name))
-                .setContentText(ctx.getString(R.string.voicemail_notification_body, android.text.format.DateUtils.formatElapsedTime(seconds.toLong())))
+                .setContentTitle(localized.getString(R.string.voicemail_notification_title, name))
+                .setContentText(localized.getString(R.string.voicemail_notification_body, android.text.format.DateUtils.formatElapsedTime(seconds.toLong())))
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setAutoCancel(true)
                 .setContentIntent(open)
@@ -187,6 +200,7 @@ object CallNotifications {
     @SuppressLint("MissingPermission")
     fun showRecordingSaved(ctx: Context, name: String) {
         if (!canNotify(ctx)) return
+        val localized = ContextCompat.getContextForLanguage(ctx)
         ensureChannels(ctx)
         val open = PendingIntent.getActivity(
             ctx, 7, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -196,8 +210,8 @@ object CallNotifications {
             RECORDING_ID,
             NotificationCompat.Builder(ctx, CH_MISSED)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(ctx.getString(R.string.call_recording_saved_title, name))
-                .setContentText(ctx.getString(R.string.call_recording_saved_body))
+                .setContentTitle(localized.getString(R.string.call_recording_saved_title, name))
+                .setContentText(localized.getString(R.string.call_recording_saved_body))
                 .setAutoCancel(true)
                 .setContentIntent(open)
                 .build()

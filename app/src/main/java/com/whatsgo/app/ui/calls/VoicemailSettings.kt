@@ -62,6 +62,7 @@ import com.whatsgo.app.core.CALL_VM_MODE_KEY
 import com.whatsgo.app.core.CALL_VM_TEXT_KEY
 import com.whatsgo.app.core.CALL_VM_USERS_KEY
 import com.whatsgo.app.core.call.VoicemailGreeting
+import com.whatsgo.app.session.getSession
 import com.whatsgo.app.data.SettingsRepository
 import com.whatsgo.app.ui.home.ChatItem
 import com.whatsgo.app.ui.theme.ChoiceOption
@@ -112,7 +113,8 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
         }.getOrNull()
         playing = preview != null
     }
-    val recorder = remember { VoicemailGreeting.Recorder(context) }
+    val session = remember(context) { getSession(context) }
+    val recorder = remember(session) { VoicemailGreeting.Recorder(context, session) }
 
     DisposableEffect(Unit) {
         onDispose { recorder.cancel(); preview?.release() }
@@ -124,9 +126,9 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
         note = null
         scope.launch {
             stopPreview()
-            repo.setString(CALL_VM_TEXT_KEY, text)
-            val ok = VoicemailGreeting.synthesize(context, text.trim().ifBlank { defaultText })
-            if (ok) { repo.setString(CALL_VM_SOURCE_KEY, "text"); editText = false }
+            session.withCallDataWrite { repo.setString(CALL_VM_TEXT_KEY, text) }
+            val ok = VoicemailGreeting.synthesize(context, text.trim().ifBlank { defaultText }, session)
+            if (ok) { session.withCallDataWrite { repo.setString(CALL_VM_SOURCE_KEY, "text") }; editText = false }
             refresh()
             note = resources.getString(if (ok) R.string.voicemail_greeting_saved else R.string.voicemail_greeting_failed)
             busy = false
@@ -136,7 +138,7 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
     fun finishRecording() {
         recording = false
         val ok = recorder.stop()
-        if (ok) scope.launch { repo.setString(CALL_VM_SOURCE_KEY, "recorded") }
+        if (ok) scope.launch { session.withCallDataWrite { repo.setString(CALL_VM_SOURCE_KEY, "recorded") } }
         refresh()
         note = if (ok) resources.getString(R.string.voicemail_greeting_saved) else null
     }
@@ -153,8 +155,8 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
         note = null
         stopPreview()
         scope.launch {
-            val ok = VoicemailGreeting.importAudio(context, uri)
-            if (ok) repo.setString(CALL_VM_SOURCE_KEY, "file:" + displayName(context, uri))
+            val ok = VoicemailGreeting.importAudio(context, uri, session)
+            if (ok) session.withCallDataWrite { repo.setString(CALL_VM_SOURCE_KEY, "file:" + displayName(context, uri)) }
             refresh()
             note = resources.getString(if (ok) R.string.voicemail_greeting_saved else R.string.voicemail_greeting_import_failed)
             busy = false
@@ -190,8 +192,11 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
 
     LaunchedEffect(mode) {
         if (mode != CALL_RULE_OFF) com.whatsgo.app.push.PushSetup.enableForCalls(context, userAction = false)
-        if (mode != CALL_RULE_OFF && !VoicemailGreeting.exists(context)) {
-            if (VoicemailGreeting.synthesize(context, defaultText)) { repo.setString(CALL_VM_SOURCE_KEY, "text"); refresh() }
+        if (mode != CALL_RULE_OFF && !VoicemailGreeting.exists(context) && repo.getString(CALL_VM_SOURCE_KEY, "") != "none") {
+            if (VoicemailGreeting.synthesize(context, defaultText, session)) {
+                session.withCallDataWrite { repo.setString(CALL_VM_SOURCE_KEY, "text") }
+                refresh()
+            }
         }
     }
 
@@ -297,8 +302,8 @@ internal fun VoicemailSettings(repo: SettingsRepository, chats: List<ChatItem>, 
                         }
                         IconButton(onClick = {
                             stopPreview()
-                            VoicemailGreeting.delete(context)
-                            scope.launch { repo.setString(CALL_VM_SOURCE_KEY, "") }
+                            session.withGreetingWrite { VoicemailGreeting.delete(context) }
+                            scope.launch { session.withCallDataWrite { repo.setString(CALL_VM_SOURCE_KEY, "none") } }
                             refresh()
                             note = null
                         }) {

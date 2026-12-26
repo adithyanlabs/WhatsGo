@@ -278,5 +278,5 @@ object Updater {
                 .replace(Regex("^[-*]\\s+"), "• ")
                 .replace("**", "")
                 .replace("`", "")
-        }.trim().ifBlank { "No release notes provided." }
+        }.trim()
 }

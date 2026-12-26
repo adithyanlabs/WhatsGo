@@ -35,7 +35,6 @@ import com.whatsgo.app.core.ingest.DurableWriter
 import com.whatsgo.app.core.ingest.decodeParked
 import com.whatsgo.app.core.ingest.encodeParked
 import com.whatsgo.app.core.ingest.isStorageFailure
-import com.whatsgo.app.core.call.CallAudioBridge
 import com.whatsgo.app.core.db.AppDatabase
 import com.whatsgo.app.core.db.EditHistoryEntity
 import com.whatsgo.app.core.db.ContactEntity
@@ -194,7 +193,17 @@ class ChatSession(
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + errors)
     private val wipeMutex = Mutex()
     private val userLogoutStarted = AtomicBoolean(false)
+    @Volatile internal var acceptsAccountData = true
+        private set
+    private val callDataWrites = Mutex()
+    private val greetingWrites = Any()
     private var wiped = false
+
+    internal suspend fun <T> withCallDataWrite(write: suspend () -> T): T? =
+        callDataWrites.withLock { if (acceptsAccountData) write() else null }
+
+    internal fun <T> withGreetingWrite(write: () -> T): T? =
+        synchronized(greetingWrites) { if (acceptsAccountData) write() else null }
 
     private class Incoming(
         val entity: MessageEntity,
@@ -451,6 +460,7 @@ class ChatSession(
             scope.launch { handlePictureChanged(jid, removed) }
         }
         override fun onLoggedOut(reason: String) {
+            acceptsAccountData = false
             connected.set(false)
 			_connectionState.value = EngineConnectionState("logged_out", reason)
             fetchStarted.set(false)
@@ -533,39 +543,42 @@ class ChatSession(
             groupJid: String, isGroup: Boolean, timestamp: Long, ring: Boolean
         ) {
             com.whatsgo.app.core.call.CallManager.onEngineEvent(
+                this@ChatSession,
                 LoginEvent.IncomingCall(callId, peerJid, isVideo, groupJid, isGroup, timestamp, ring)
             )
         }
 
 
         override fun onCallStateChanged(callId: String, phase: String) {
-            com.whatsgo.app.core.call.CallManager.onEngineEvent(LoginEvent.CallStateChanged(callId, phase))
+            com.whatsgo.app.core.call.CallManager.onEngineEvent(this@ChatSession, LoginEvent.CallStateChanged(callId, phase))
         }
 
         override fun onCallAudioFrame(callId: String, pcm: ByteArray) {
-            if (com.whatsgo.app.core.call.CallManager.isCurrentCall(callId)) CallAudioBridge.playbackFrame(pcm)
+            com.whatsgo.app.core.call.CallManager.onEngineAudio(this@ChatSession, callId, pcm)
         }
 
         override fun onCallEnded(callId: String, reason: String) {
-            com.whatsgo.app.core.call.CallManager.onEngineEvent(LoginEvent.CallEnded(callId, reason))
+            com.whatsgo.app.core.call.CallManager.onEngineEvent(this@ChatSession, LoginEvent.CallEnded(callId, reason))
         }
 
         override fun onCallVideoFrame(callID: String, senderJID: String, orientation: Long, data: ByteArray) {
-            if (com.whatsgo.app.core.call.CallManager.isCurrentCall(callID))
+            if (acceptsAccountData && com.whatsgo.app.core.call.CallManager.isCurrentCall(callID))
                 CallVideoBridge.onRemoteFrame(senderJID, orientation.toInt(), data)
         }
         override fun onCallVideoState(callID: String, active: Boolean, upgrade: Boolean, orientation: Long, raw: Long) {
-            com.whatsgo.app.core.call.CallManager.onEngineEvent(LoginEvent.CallVideoState(callID, active, upgrade, orientation.toInt(), raw.toInt()))
+            com.whatsgo.app.core.call.CallManager.onEngineEvent(this@ChatSession, LoginEvent.CallVideoState(callID, active, upgrade, orientation.toInt(), raw.toInt()))
         }
         override fun onCallKeyframeRequest(callID: String) {
-            if (com.whatsgo.app.core.call.CallManager.isCurrentCall(callID)) CallVideoBridge.requestKeyFrame()
+            if (acceptsAccountData && com.whatsgo.app.core.call.CallManager.isCurrentCall(callID)) CallVideoBridge.requestKeyFrame()
         }
-        override fun onCallPeerMuted(callID: String, muted: Boolean) { com.whatsgo.app.core.call.CallManager.onEngineEvent(LoginEvent.CallPeerMuted(callID, muted)) }
+        override fun onCallPeerMuted(callID: String, muted: Boolean) {
+            com.whatsgo.app.core.call.CallManager.onEngineEvent(this@ChatSession, LoginEvent.CallPeerMuted(callID, muted))
+        }
         override fun onCallReaction(callID: String, emoji: String, senderJID: String, removed: Boolean) {
-            com.whatsgo.app.core.call.CallManager.onEngineEvent(LoginEvent.CallReaction(callID, emoji, senderJID, removed))
+            com.whatsgo.app.core.call.CallManager.onEngineEvent(this@ChatSession, LoginEvent.CallReaction(callID, emoji, senderJID, removed))
         }
         override fun onCallParticipants(callID: String, participantsJSON: String) {
-            com.whatsgo.app.core.call.CallManager.onEngineEvent(LoginEvent.CallParticipants(callID, participantsJSON))
+            com.whatsgo.app.core.call.CallManager.onEngineEvent(this@ChatSession, LoginEvent.CallParticipants(callID, participantsJSON))
         }
 
         override fun onMessage(
@@ -1687,6 +1700,7 @@ class ChatSession(
 
     fun logout(onComplete: (Boolean) -> Unit) {
         userLogoutStarted.set(true)
+        acceptsAccountData = false
         cleanupScope.launch {
             val serverOk = runCatching { client.logout() }
                 .onFailure { Log.e("ChatSession", "server logout failed", it) }
@@ -1701,7 +1715,10 @@ class ChatSession(
     private suspend fun wipeLocalData(reason: String) {
         wipeMutex.withLock {
             if (wiped) return@withLock
-            withContext(Dispatchers.Main.immediate) { com.whatsgo.app.core.call.CallManager.hangup() }
+            withContext(Dispatchers.Main.immediate) { com.whatsgo.app.core.call.CallManager.endForLogout(this@ChatSession) }
+            // Allow already-started writes to finish before clearing their files and rows.
+            callDataWrites.withLock { }
+            synchronized(greetingWrites) { }
             ops.close()
             val children = scope.coroutineContext[Job]?.children?.toList().orEmpty()
             children.forEach { it.cancel() }
@@ -1732,8 +1749,8 @@ class ChatSession(
                 "profile preferences" to {
                     check(appContext.getSharedPreferences("whatsgo_profile_edits", Context.MODE_PRIVATE).edit().clear().commit())
                 },
-                "settings" to { settingsRepo.clearAll() },
                 "push registration" to { PushSetup.forget(appContext) },
+                "settings" to { settingsRepo.clearAll() },
                 onFailure = { name, e -> Log.e("ChatSession", "logout could not clear $name", e) }
             )
             if (failed.isNotEmpty()) markWipePending(appContext)
@@ -1871,6 +1888,14 @@ class ChatSession(
     }.getOrNull()
 
     fun answerCall(callId: String): Boolean = runCatching { client.answerCall(callId) }.isSuccess
+    internal fun answerVoicemailCall(callId: String, recordImmediately: Boolean): Boolean =
+        runCatching { client.answerVoicemailCall(callId, recordImmediately) }.isSuccess
+    internal fun playCallVoicemailPrompt(
+        callId: String, greeting: ByteArray?, beep: ByteArray?, listener: engine.VoicemailPromptListener?
+    ): Boolean = runCatching { client.playCallVoicemailPrompt(callId, greeting, beep, listener) }.getOrDefault(false)
+    internal fun stopCallVoicemailPrompt(callId: String) {
+        runCatching { client.stopCallVoicemailPrompt(callId) }
+    }
     fun rejectCall(callId: String): Boolean = runCatching { client.rejectCall(callId) }.isSuccess
     fun hangupCall(callId: String): Boolean = runCatching { client.hangupCall(callId) }.isSuccess
     fun startCallVideo(id: String) = runCatching { client.startCallVideo(id) }.isSuccess

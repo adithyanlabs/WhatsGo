@@ -1,8 +1,15 @@
 package com.whatsgo.app.data.media
 
+import android.content.Context
+import android.media.AudioManager
 import android.media.MediaPlayer
-import android.os.SystemClock
 import android.media.PlaybackParams
+import android.net.Uri
+import android.os.SystemClock
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,7 +37,7 @@ data class PlaybackSource(
 )
 
 /** The app's one player for voice notes, audio files and sticker sounds. */
-class VoicePlayer {
+class VoicePlayer(private val context: Context) {
     data class State(
         val messageId: String? = null,
         val playing: Boolean = false,
@@ -48,7 +55,9 @@ class VoicePlayer {
     val state: StateFlow<State> = mutableState.asStateFlow()
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val audio = context.getSystemService(AudioManager::class.java)
     private var player: MediaPlayer? = null
+    private var voiceNote: VoiceNotePlayback? = null
     private var ticker: Job? = null
     private var speed = 1f
     private var run = 0
@@ -76,19 +85,23 @@ class VoicePlayer {
         if (!playingNow) play(key, path, stickerSound = true)
     }
 
-    fun toggle(messageId: String, path: String) {
+    fun toggle(messageId: String, path: String, isVoiceNote: Boolean = false) {
         val current = mutableState.value
-        val activePlayer = player
-        if (current.messageId == messageId && activePlayer != null) {
+        if (current.messageId == messageId && (player != null || voiceNote != null)) {
             if (current.playing) pause() else resume()
             return
         }
-        play(messageId, path, stickerSound = false)
+        if (isVoiceNote) playVoiceNote(messageId, path) else play(messageId, path, stickerSound = false)
     }
 
     fun pause() {
         val current = mutableState.value
         if (!current.playing) return
+        voiceNote?.let { note ->
+            note.player.pause()
+            updateVoiceNote(note)
+            return
+        }
         runCatching { player?.pause() }
         mutableState.value = current.copy(playing = false)
         ticker?.cancel()
@@ -97,8 +110,12 @@ class VoicePlayer {
     /** Carries on with the clip that is paused. */
     fun resume() {
         val current = mutableState.value
-        val paused = player ?: return
         if (current.playing) return
+        voiceNote?.let { note ->
+            note.play()
+            return
+        }
+        val paused = player ?: return
         applySpeed(paused)
         paused.start()
         anchor(current.positionMs)
@@ -113,7 +130,11 @@ class VoicePlayer {
         try {
             nextPlayer.setDataSource(path)
             nextPlayer.prepare()
-            nextPlayer.setOnCompletionListener { stop() }
+            nextPlayer.setOnCompletionListener { if (player === it) stop() }
+            nextPlayer.setOnErrorListener { failed, _, _ ->
+                if (player === failed) stop()
+                true
+            }
             if (!stickerSound) applySpeed(nextPlayer)
             nextPlayer.start()
         } catch (_: Exception) {
@@ -128,10 +149,69 @@ class VoicePlayer {
         if (!stickerSound) onClipStarted?.invoke(messageId)
     }
 
+    private fun playVoiceNote(messageId: String, path: String, seekFraction: Float? = null) {
+        if (VoiceNotePlayback.callHasAudio(audio)) return
+        stop()
+        val note = VoiceNotePlayback(context)
+        voiceNote = note
+        note.pendingSeekFraction = seekFraction
+        val source = describe?.invoke(messageId)
+        val notifyStarted = onClipStarted
+        mutableState.value = State(messageId, run = ++run, speed = speed, source = source)
+        var started = false
+        note.player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (voiceNote !== note) return
+                if (player.playbackState == Player.STATE_ENDED) {
+                    stop()
+                    return
+                }
+                updateVoiceNote(note)
+                if (player.isPlaying && !started) {
+                    started = true
+                    notifyStarted?.invoke(messageId)
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (voiceNote === note) stop()
+            }
+        })
+        note.player.apply {
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+            setPlaybackSpeed(speed)
+            prepare()
+        }
+        note.play()
+    }
+
+    private fun updateVoiceNote(note: VoiceNotePlayback) {
+        val p = note.player
+        val duration = p.duration.coerceAtLeast(0L).toInt()
+        if (duration > 0) note.pendingSeekFraction?.let { fraction ->
+            note.pendingSeekFraction = null
+            p.seekTo((fraction * duration).toLong())
+        }
+        mutableState.value = mutableState.value.copy(
+            playing = p.playWhenReady, positionMs = p.currentPosition.toInt(), durationMs = duration
+        )
+        if (p.playWhenReady) {
+            if (ticker?.isActive != true) startTicker()
+        } else {
+            ticker?.cancel()
+        }
+    }
+
     /** Jump to [fraction] (0..1) of the current clip. Works while playing or paused. */
     fun seekToFraction(fraction: Float) {
-        val p = player ?: return
         val duration = mutableState.value.durationMs
+        voiceNote?.let { note ->
+            val bounded = fraction.coerceIn(0f, 1f)
+            if (duration > 0) note.player.seekTo((bounded * duration).toLong())
+            else note.pendingSeekFraction = bounded
+            return
+        }
+        val p = player ?: return
         if (duration <= 0) return
         val target = (fraction.coerceIn(0f, 1f) * duration).toInt()
         runCatching { p.seekTo(target) }
@@ -140,8 +220,14 @@ class VoicePlayer {
     }
 
     /** Seek inside this message; if it is not the active clip yet, start it and jump there. */
-    fun seekOrPlayFrom(messageId: String, path: String, fraction: Float) {
-        if (mutableState.value.messageId != messageId || player == null) toggle(messageId, path)
+    fun seekOrPlayFrom(messageId: String, path: String, fraction: Float, isVoiceNote: Boolean = false) {
+        if (mutableState.value.messageId != messageId || (player == null && voiceNote == null)) {
+            if (isVoiceNote) {
+                playVoiceNote(messageId, path, fraction.coerceIn(0f, 1f))
+                return
+            }
+            toggle(messageId, path)
+        }
         seekToFraction(fraction)
     }
 
@@ -157,6 +243,7 @@ class VoicePlayer {
         // Setting params on a PAUSED MediaPlayer can start it on some devices, so only apply live
         // while playing; a paused clip picks the new speed up on resume (see toggle()).
         if (p != null && mutableState.value.playing) applySpeed(p)
+        voiceNote?.player?.setPlaybackSpeed(speed)
         mutableState.value = mutableState.value.copy(speed = speed)
     }
 
@@ -173,10 +260,15 @@ class VoicePlayer {
         ticker?.cancel()
         ticker = scope.launch {
             while (isActive) {
-                val activePlayer = player ?: break
-                val elapsed = ((SystemClock.elapsedRealtime() - anchorAt) * speed).toInt()
-                val duration = mutableState.value.durationMs
-                val position = (anchorMs + elapsed).let { if (duration > 0) it.coerceAtMost(duration) else it }
+                val note = voiceNote
+                val position = if (note != null) {
+                    note.player.currentPosition.toInt()
+                } else {
+                    if (player == null) break
+                    val elapsed = ((SystemClock.elapsedRealtime() - anchorAt) * speed).toInt()
+                    val duration = mutableState.value.durationMs
+                    (anchorMs + elapsed).let { if (duration > 0) it.coerceAtMost(duration) else it }
+                }
                 mutableState.value = mutableState.value.copy(positionMs = position)
                 delay(100)
             }
@@ -185,6 +277,9 @@ class VoicePlayer {
 
     fun stop() {
         ticker?.cancel()
+        val note = voiceNote
+        voiceNote = null
+        note?.release()
         runCatching { player?.release() }
         player = null
         mutableState.value = State(run = run, speed = speed)

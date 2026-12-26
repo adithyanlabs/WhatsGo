@@ -13,6 +13,8 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.whatsgo.app.core.ChatSession
+import com.whatsgo.app.core.VoicemailRecordingSettings
+import engine.VoicemailPromptListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,10 +31,67 @@ import java.nio.ByteOrder
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 internal object Wav {
     const val RATE = 16_000
+    const val BYTES_PER_SECOND = RATE * 2
+
+    fun durationSeconds(bytes: Long): Int =
+        if (bytes <= 0) 0 else (bytes / BYTES_PER_SECOND).toInt().coerceAtLeast(1)
+
+    fun voiceSamples(pcm: ByteArray, length: Int = pcm.size): Int {
+        val samples = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        var audible = 0
+        repeat(length / 2) {
+            if (abs(samples.short.toInt()) >= 128) audible++
+        }
+        return audible
+    }
+
+    fun mixInto(target: ByteArray, offset: Int, pcm: ByteArray, length: Int = pcm.size) {
+        val src = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        val dst = ByteBuffer.wrap(target).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(length / 2) {
+            val pos = offset + it * 2
+            val sum = dst.getShort(pos) + src.short
+            dst.putShort(pos, sum.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+        }
+    }
+
+    fun mixVoicemailGreeting(target: ByteArray, offset: Int, greeting: ByteArray, length: Int) {
+        val caller = ByteBuffer.wrap(target).order(ByteOrder.LITTLE_ENDIAN)
+        val prompt = ByteBuffer.wrap(greeting).order(ByteOrder.LITTLE_ENDIAN)
+        val samples = length / 2
+        val blockSamples = RATE / 100
+        var gain = 1.0
+        for (start in 0 until samples step blockSamples) {
+            val end = minOf(start + blockSamples, samples)
+            var headroom = 1.0
+            var audible = 0
+            for (i in start until end) {
+                val voice = caller.getShort(offset + i * 2).toInt()
+                val local = prompt.getShort(i * 2).toInt()
+                if (abs(voice) >= 128) audible++
+                if (local > 0) headroom = minOf(headroom, (32767 - voice).toDouble() / local)
+                if (local < 0) headroom = minOf(headroom, (-32768 - voice).toDouble() / local)
+            }
+            // Keep caller gain fixed. Duck the greeting quickly and release smoothly,
+            // using the remaining headroom across the block to avoid clipping.
+            val targetGain = if (audible >= 8) minOf(headroom, 0.15) else headroom
+            gain = minOf(gain, targetGain)
+            for (i in start until end) {
+                val pos = offset + i * 2
+                val local = (prompt.getShort(i * 2) * gain).toInt()
+                caller.putShort(pos, (caller.getShort(pos) + local).toShort())
+                gain = minOf(targetGain, gain + 0.002)
+            }
+        }
+    }
+
+    // Require a small amount of actual caller audio, excluding silence and single-sample noise.
+    const val MIN_VOICE_SAMPLES = RATE / 100
 
     fun header(dataLen: Int, rate: Int = RATE): ByteArray {
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
@@ -96,7 +155,9 @@ object VoicemailGreeting {
     private const val MAX_RECORD_SEC = 30
     private const val MAX_IMPORT_SEC = 30
 
-    fun file(context: Context) = File(context.filesDir, "voicemail/greeting.wav")
+    internal fun dir(context: Context) = File(context.filesDir, "voicemail")
+
+    fun file(context: Context) = File(dir(context), "greeting.wav")
 
     fun exists(context: Context) = file(context).let { it.exists() && it.length() > 44 }
 
@@ -106,9 +167,10 @@ object VoicemailGreeting {
 
     fun defaultText(context: Context) = context.getString(com.whatsgo.app.R.string.voicemail_default_greeting)
 
-    suspend fun importAudio(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+    internal suspend fun importAudio(context: Context, uri: Uri, session: ChatSession): Boolean = withContext(Dispatchers.IO) {
+        if (!session.acceptsAccountData) return@withContext false
         val pcm = runCatching { decodeTo16k(context, uri) }.getOrNull()
-        if (pcm == null || pcm.size < 3200) false else { Wav.write(file(context), pcm); true }
+        pcm != null && pcm.size >= 3200 && session.withGreetingWrite { Wav.write(file(context), pcm) } != null
     }
 
     private fun decodeTo16k(context: Context, uri: Uri): ByteArray? {
@@ -193,45 +255,51 @@ object VoicemailGreeting {
         }
     }
 
-    suspend fun synthesize(context: Context, text: String): Boolean = withContext(Dispatchers.Main) {
-        val tmp = File(context.cacheDir, "voicemail_tts_${System.nanoTime()}.wav").apply { parentFile?.mkdirs() }
+    internal suspend fun synthesize(context: Context, text: String, session: ChatSession): Boolean = withContext(Dispatchers.Main) {
+        if (!session.acceptsAccountData) return@withContext false
+        val tmp = File(context.cacheDir, "voicemail_tts_${System.nanoTime()}.wav")
         var engine: TextToSpeech? = null
-        val done = withTimeoutOrNull(25_000L) {
-            suspendCancellableCoroutine<Boolean> { cont ->
-                engine = TextToSpeech(context.applicationContext) { status ->
-                    val tts = engine
-                    if (status != TextToSpeech.SUCCESS || tts == null) {
-                        if (cont.isActive) cont.resume(false); return@TextToSpeech
+        try {
+            val done = withTimeoutOrNull(25_000L) {
+                suspendCancellableCoroutine<Boolean> { cont ->
+                    engine = TextToSpeech(context.applicationContext) { status ->
+                        val tts = engine
+                        if (status != TextToSpeech.SUCCESS || tts == null) {
+                            if (cont.isActive) cont.resume(false)
+                            return@TextToSpeech
+                        }
+                        tts.language = Locale.getDefault()
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) { if (cont.isActive) cont.resume(true) }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) { if (cont.isActive) cont.resume(false) }
+                        })
+                        val result = session.withGreetingWrite {
+                            tts.synthesizeToFile(text, Bundle(), tmp, "voicemail")
+                        }
+                        if (result != TextToSpeech.SUCCESS && cont.isActive) cont.resume(false)
                     }
-                    tts.language = Locale.getDefault()
-                    tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {}
-                        override fun onDone(utteranceId: String?) { if (cont.isActive) cont.resume(true) }
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) { if (cont.isActive) cont.resume(false) }
-                    })
-                    val r = tts.synthesizeToFile(text, Bundle(), tmp, "voicemail")
-                    if (r != TextToSpeech.SUCCESS && cont.isActive) cont.resume(false)
                 }
-                cont.invokeOnCancellation { runCatching { engine?.shutdown() } }
+            } ?: false
+            done && withContext(Dispatchers.IO) {
+                val pcm = Wav.readPcm16k(tmp)
+                pcm != null && pcm.size >= 3200 && session.withGreetingWrite { Wav.write(file(context), pcm) } != null
             }
-        } ?: false
-        runCatching { engine?.shutdown() }
-        val ok = done && withContext(Dispatchers.IO) {
-            val pcm = Wav.readPcm16k(tmp)
-            if (pcm == null || pcm.size < 3200) false else { Wav.write(file(context), pcm); true }
+        } finally {
+            runCatching { engine?.shutdown() }
+            tmp.delete()
         }
-        tmp.delete()
-        ok
     }
 
-    class Recorder(private val context: Context) {
+    class Recorder(private val context: Context, private val session: ChatSession) {
         private var record: AudioRecord? = null
         private var job: Job? = null
         private val data = ByteArrayOutputStream()
 
         @SuppressLint("MissingPermission")
         fun start(scope: CoroutineScope, onLimit: () -> Unit): Boolean {
+            if (!session.acceptsAccountData) return false
             val min = AudioRecord.getMinBufferSize(Wav.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val rec = runCatching {
                 AudioRecord(
@@ -245,11 +313,11 @@ object VoicemailGreeting {
             job = scope.launch(Dispatchers.IO) {
                 val buf = ByteArray(3200)
                 val limit = Wav.RATE * 2 * MAX_RECORD_SEC
-                while (isActive && data.size() < limit) {
+                while (isActive && session.acceptsAccountData && data.size() < limit) {
                     val n = rec.read(buf, 0, buf.size)
                     if (n > 0) synchronized(data) { data.write(buf, 0, n) }
                 }
-                if (isActive) withContext(Dispatchers.Main) { onLimit() }
+                if (isActive && session.acceptsAccountData) withContext(Dispatchers.Main) { onLimit() }
             }
             return true
         }
@@ -260,8 +328,7 @@ object VoicemailGreeting {
             record = null
             val pcm = synchronized(data) { data.toByteArray() }
             if (pcm.size < Wav.RATE) return false
-            Wav.write(file(context), pcm)
-            return true
+            return session.withGreetingWrite { Wav.write(file(context), pcm) } != null
         }
 
         fun cancel() {
@@ -273,83 +340,83 @@ object VoicemailGreeting {
 }
 
 internal class VoicemailTaker(
-    private val context: Context,
     private val session: ChatSession,
     private val callId: String,
-    private val maxSec: Int,
-    private val recordFromAnswer: Boolean,
-    private val beepEnabled: Boolean = true,
-    private val includeGreeting: Boolean = true
+    private val settings: VoicemailRecordingSettings,
+    private val greeting: ByteArray?
 ) {
-    private val data = Any()
-    private var mix = ByteArray(0)
-    private var callerPos = 0
-    private var ourPos = if (recordFromAnswer) Wav.RATE * 2 * 400 / 1000 else 0
-    private var callerBytes = 0
-    private val maxBytes = Wav.RATE * 2 * maxSec
-    @Volatile private var recording = recordFromAnswer
-    private var job: Job? = null
+    data class Capture(val pcm: ByteArray, val hasVoice: Boolean)
 
-    private fun addAt(pos: Int, pcm: ByteArray) {
-        val end = pos + pcm.size
-        if (mix.size < end) mix = mix.copyOf(maxOf(end, mix.size * 2))
-        val src = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
-        val dst = ByteBuffer.wrap(mix).order(ByteOrder.LITTLE_ENDIAN)
-        var i = 0
-        while (i + 1 < pcm.size) {
-            val sum = dst.getShort(pos + i) + src.getShort(i)
-            dst.putShort(pos + i, sum.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
-            i += 2
-        }
-    }
+    private val data = Any()
+    private val caller = ByteArrayOutputStream()
+    private var playedGreetingBytes = 0
+    private var greetingOffset = 0
+    private var voiceSamples = 0
+    private val maxBytes = Wav.BYTES_PER_SECOND.toLong() * settings.maxSeconds
+    private var stopped = false
+    private var promptJob: Job? = null
+    private var limitJob: Job? = null
+    val recordImmediately = settings.recordFromAnswer || (greeting == null && !settings.beep)
 
     fun onFrame(pcm: ByteArray) {
-        if (!recording) return
         synchronized(data) {
-            if (callerBytes >= maxBytes) return
-            addAt(callerPos, pcm)
-            callerPos += pcm.size
-            callerBytes += pcm.size
+            val length = minOf((pcm.size and -2).toLong(), maxBytes - caller.size()).toInt()
+            if (stopped || length <= 0) return
+            caller.write(pcm, 0, length)
+            if (voiceSamples < Wav.MIN_VOICE_SAMPLES) voiceSamples += Wav.voiceSamples(pcm, length)
         }
     }
 
     fun start(scope: CoroutineScope, onLimit: () -> Unit) {
-        if (job != null) return
-        job = scope.launch(Dispatchers.Default) {
-            val greeting = withContext(Dispatchers.IO) { Wav.readPcm16k(VoicemailGreeting.file(context)) }
-            val frameBytes = FRAME_SAMPLES * 2
-            var next = System.nanoTime()
-            suspend fun send(frame: ByteArray) {
-                session.pushCallAudioFrame(callId, frame)
-                next += FRAME_NANOS
-                val wait = (next - System.nanoTime()) / 1_000_000
-                if (wait > 0) delay(wait) else if (wait < -500) next = System.nanoTime()
+        fun startLimit() {
+            limitJob = scope.launch {
+                delay(settings.maxSeconds * 1000L)
+                onLimit()
             }
-            suspend fun sendAll(pcm: ByteArray) {
-                var i = 0
-                while (i < pcm.size && isActive) {
-                    val frame = ByteArray(frameBytes)
-                    System.arraycopy(pcm, i, frame, 0, minOf(frameBytes, pcm.size - i))
-                    if (includeGreeting) synchronized(data) { addAt(ourPos, frame); ourPos += frame.size }
-                    send(frame)
-                    i += frameBytes
-                }
+        }
+        if (recordImmediately) startLimit()
+        if (greeting == null && !settings.beep) return
+        promptJob = scope.launch {
+            val played = withContext(Dispatchers.IO) {
+                val listener = if (greeting != null && settings.includeGreeting) {
+                    VoicemailPromptListener { bytes ->
+                        synchronized(data) {
+                            if (!stopped) {
+                                if (playedGreetingBytes == 0 && settings.recordFromAnswer) greetingOffset = caller.size()
+                                playedGreetingBytes = bytes.toInt()
+                            }
+                        }
+                    }
+                } else null
+                session.playCallVoicemailPrompt(callId, greeting, if (settings.beep) beep() else null, listener)
             }
-            delay(400)
-            if (greeting != null) sendAll(greeting)
-            if (beepEnabled) sendAll(beep())
-            synchronized(data) { if (!recordFromAnswer) callerPos = ourPos }
-            recording = true
-            val silence = ByteArray(frameBytes)
-            while (isActive && synchronized(data) { callerBytes } < maxBytes) send(silence)
-            if (isActive) withContext(Dispatchers.Main) { onLimit() }
+            if (!played) onLimit()
+            else if (!recordImmediately) startLimit()
         }
     }
 
-    fun stop(): ByteArray {
-        recording = false
-        job?.cancel(); job = null
-        return synchronized(data) { mix.copyOf(maxOf(callerPos, ourPos).coerceAtMost(mix.size)) }
+    fun stop(): Capture {
+        promptJob?.cancel()
+        limitJob?.cancel()
+        session.stopCallVoicemailPrompt(callId)
+        return synchronized(data) {
+            stopped = true
+            val message = caller.toByteArray()
+            val pcm = when {
+                greeting == null || playedGreetingBytes == 0 -> message
+                settings.recordFromAnswer -> {
+                    val greetingBytes = minOf(playedGreetingBytes.toLong(), maxBytes - greetingOffset).toInt()
+                    message.copyOf(maxOf(message.size, greetingOffset + greetingBytes)).also {
+                        Wav.mixVoicemailGreeting(it, greetingOffset, greeting, greetingBytes)
+                    }
+                }
+                else -> ByteArray(playedGreetingBytes + message.size).also {
+                    greeting.copyInto(it, endIndex = playedGreetingBytes)
+                    message.copyInto(it, destinationOffset = playedGreetingBytes)
+                }
+            }
+            Capture(pcm, voiceSamples >= Wav.MIN_VOICE_SAMPLES)
+        }
     }
 
     private fun beep(): ByteArray {
@@ -360,10 +427,5 @@ internal class VoicemailTaker(
             out.putShort((sin(2 * PI * 880 * i / Wav.RATE) * 9000 * fade).toInt().toShort())
         }
         return out.array()
-    }
-
-    companion object {
-        const val FRAME_SAMPLES = 960
-        const val FRAME_NANOS = 60_000_000L
     }
 }

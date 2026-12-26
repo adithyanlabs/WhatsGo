@@ -10,8 +10,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.RandomAccessFile
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
 
 internal class CallRecorder(private val context: Context) {
@@ -21,6 +19,7 @@ internal class CallRecorder(private val context: Context) {
     private var out: RandomAccessFile? = null
     private var job: Job? = null
     private var written = 0L
+    private var voiceSamples = 0
 
     fun micFrame(pcm: ByteArray) {
         mic.add(pcm)
@@ -32,30 +31,22 @@ internal class CallRecorder(private val context: Context) {
         while (peer.size > MAX_QUEUED) peer.poll()
     }
 
-    fun start(scope: CoroutineScope, seed: ByteArray? = null) {
+    fun start(scope: CoroutineScope, seed: VoicemailTaker.Capture? = null) {
         if (job != null) return
         temp.parentFile?.mkdirs()
         val file = RandomAccessFile(temp, "rw")
         file.setLength(0)
         file.write(ByteArray(HEADER_BYTES))
-        if (seed != null) { file.write(seed); written += seed.size }
+        if (seed != null) {
+            file.write(seed.pcm)
+            written += seed.pcm.size
+            if (seed.hasVoice) voiceSamples = Wav.MIN_VOICE_SAMPLES
+        }
         out = file
         job = scope.launch(Dispatchers.IO) {
             var next = System.nanoTime()
             while (isActive) {
-                val a = mic.poll()
-                val b = peer.poll()
-                val bytes = maxOf(a?.size ?: 0, b?.size ?: 0, SILENCE_BYTES)
-                val mixed = ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN)
-                val ba = a?.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) }
-                val bb = b?.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) }
-                for (i in 0 until bytes / 2) {
-                    val x = if (ba != null && i * 2 + 1 < ba.limit()) ba.getShort(i * 2).toInt() else 0
-                    val y = if (bb != null && i * 2 + 1 < bb.limit()) bb.getShort(i * 2).toInt() else 0
-                    mixed.putShort((x + y).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
-                }
-                file.write(mixed.array())
-                written += bytes
+                writeFrame(file, mic.poll(), peer.poll())
                 next += FRAME_NANOS
                 val wait = (next - System.nanoTime()) / 1_000_000
                 if (wait > 0) delay(wait) else if (wait < -500) next = System.nanoTime()
@@ -63,27 +54,41 @@ internal class CallRecorder(private val context: Context) {
         }
     }
 
-    suspend fun finishTo(dest: File): Boolean {
+    private fun writeFrame(file: RandomAccessFile, mic: ByteArray?, peer: ByteArray?) {
+        val bytes = maxOf(mic?.size ?: 0, peer?.size ?: 0, SILENCE_BYTES)
+        val mixed = mic?.copyOf(bytes) ?: ByteArray(bytes)
+        if (peer != null) Wav.mixInto(mixed, 0, peer)
+        if (voiceSamples < Wav.MIN_VOICE_SAMPLES) {
+            voiceSamples += (mic?.let { Wav.voiceSamples(it) } ?: 0) + (peer?.let { Wav.voiceSamples(it) } ?: 0)
+        }
+        file.write(mixed)
+        written += bytes
+    }
+
+    suspend fun finishTo(dest: File?, requireVoice: Boolean = false): Int? {
         job?.cancelAndJoin()
         job = null
-        val file = out ?: return false
+        val file = out ?: return null
         out = null
         return try {
+            if (dest == null) return null
+            while (mic.isNotEmpty() || peer.isNotEmpty()) writeFrame(file, mic.poll(), peer.poll())
+            if (requireVoice && voiceSamples < Wav.MIN_VOICE_SAMPLES) return null
+            if (!requireVoice && written < Wav.BYTES_PER_SECOND) return null
             file.seek(0)
             file.write(Wav.header(written.toInt()))
             file.close()
             dest.parentFile?.mkdirs()
             temp.copyTo(dest, overwrite = true)
-            true
+            Wav.durationSeconds(written)
         } catch (_: Exception) {
-            false
+            dest?.delete()
+            null
         } finally {
             runCatching { file.close() }
             temp.delete()
         }
     }
-
-    val seconds: Int get() = (written / (Wav.RATE * 2)).toInt()
 
     private companion object {
         const val HEADER_BYTES = 44

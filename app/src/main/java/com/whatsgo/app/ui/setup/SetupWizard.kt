@@ -72,16 +72,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -89,6 +92,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.whatsgo.app.R
 import com.whatsgo.app.ui.call.ScallopShape
 import com.whatsgo.app.ui.call.rememberReducedMotion
+import com.whatsgo.app.ui.settings.AppLanguageSetting
 import com.whatsgo.app.ui.theme.ChoiceOption
 import com.whatsgo.app.ui.theme.ConnectedChoiceRow
 import com.whatsgo.app.ui.theme.DarkModeOption
@@ -119,6 +123,7 @@ fun SetupWizard(
     onFinish: () -> Unit
 ) {
     val reduced = rememberReducedMotion()
+    val slideDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     fun next() {
         val following = SetupStep.entries.getOrNull(step.ordinal + 1)
         if (following == null) onFinish() else onStepChange(following)
@@ -130,10 +135,10 @@ fun SetupWizard(
         AnimatedContent(
             targetState = step,
             transitionSpec = {
-                val forward = targetState.ordinal > initialState.ordinal
+                val direction = if (targetState.ordinal > initialState.ordinal) slideDirection else -slideDirection
                 if (reduced) fadeIn(effectsDefault()) togetherWith fadeOut(effectsFast())
-                else (slideInHorizontally(spatialDefault()) { if (forward) it / 4 else -it / 4 } + fadeIn(effectsDefault())) togetherWith
-                    (slideOutHorizontally(spatialDefault()) { if (forward) -it / 4 else it / 4 } + fadeOut(effectsFast()))
+                else (slideInHorizontally(spatialDefault()) { direction * it / 4 } + fadeIn(effectsDefault())) togetherWith
+                    (slideOutHorizontally(spatialDefault()) { -direction * it / 4 } + fadeOut(effectsFast()))
             },
             label = "setup-step"
         ) { shown ->
@@ -202,7 +207,7 @@ private fun WelcomePage(reduced: Boolean, onStart: () -> Unit) {
         Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
             val turn = if (reduced) 0f else {
                 val spin = rememberInfiniteTransition(label = "welcome")
                 spin.animateFloat(0f, 360f, infiniteRepeatable(tween(40_000, easing = LinearEasing)), label = "turn").value
@@ -216,23 +221,30 @@ private fun WelcomePage(reduced: Boolean, onStart: () -> Unit) {
                 tint = cs.onPrimaryContainer
             )
         }
-        Text(
-            stringResource(R.string.setup_hi_there),
-            style = MaterialTheme.typography.displayMediumEmphasized,
-            modifier = Modifier.semantics { heading() }
-        )
-        Text(
-            stringResource(R.string.setup_welcome_body),
-            style = MaterialTheme.typography.bodyLarge,
-            color = cs.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp, bottom = 32.dp)
-        )
-        Button(
-            onClick = onStart,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        ) { Text(stringResource(R.string.setup_get_started)) }
-        Spacer(Modifier.height(24.dp))
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                stringResource(R.string.setup_hi_there),
+                style = MaterialTheme.typography.displayMediumEmphasized,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                stringResource(R.string.setup_welcome_body),
+                style = MaterialTheme.typography.bodyLarge,
+                color = cs.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)
+            )
+            AppLanguageSetting()
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            ) { Text(stringResource(R.string.setup_get_started)) }
+            Spacer(Modifier.height(24.dp))
+        }
     }
 }
 

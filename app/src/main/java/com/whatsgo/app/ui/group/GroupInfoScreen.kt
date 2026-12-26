@@ -378,7 +378,7 @@ fun GroupInfoScreen(
                 item(key = "footer") {
                     Column {
                         if (info.createdAt > 0) {
-                            val date = TimeFormatter.date(info.createdAt * 1000)
+                            val date = TimeFormatter.date(context, info.createdAt * 1000)
                             Text(
                                 if (info.createdBy.isBlank()) stringResource(R.string.ui_created_on_x, date)
                                 else stringResource(R.string.ui_created_by_x_on_y, info.createdBy, date),

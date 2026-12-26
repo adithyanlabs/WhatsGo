@@ -170,6 +170,8 @@ func NewClient(dbPath, mediaDir string, cb EventSink, debug bool) (*Client, erro
 		cancel:     cancel,
 		workerDone: make(chan struct{}),
 	}
+	c.inner.NoiseHandshakeMode = wa.NoiseHandshakeClassical
+	c.inner.EnableNoiseIKResume = false
 	c.callsEnabled.Store(false)
 	c.commitTimeout = commitTimeout
 	c.historyDir = dbPath + "-history"

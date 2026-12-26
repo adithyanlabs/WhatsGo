@@ -778,7 +778,13 @@ private fun RouteRow(route: AudioRoute, isSelected: Boolean, shape: RoundedCorne
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Icon(icon, contentDescription = null, tint = content)
-        Text(route.label, style = MaterialTheme.typography.titleMedium, color = content, modifier = Modifier.weight(1f))
+        val label = when (route.type) {
+            AudioRouteType.EARPIECE -> stringResource(R.string.ui_phone)
+            AudioRouteType.SPEAKER -> stringResource(R.string.ui_speaker)
+            AudioRouteType.BLUETOOTH -> route.label
+            AudioRouteType.WIRED -> stringResource(R.string.ui_headset)
+        }
+        Text(label, style = MaterialTheme.typography.titleMedium, color = content, modifier = Modifier.weight(1f))
         if (isSelected) Icon(Icons.Filled.Check, contentDescription = stringResource(com.whatsgo.app.R.string.ui_selected), tint = content)
     }
 }

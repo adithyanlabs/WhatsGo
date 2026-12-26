@@ -1,4 +1,18 @@
 <resources>
+    <string name="app_language">App language</string>
+    <string name="app_language_system">System default</string>
+    <string name="app_language_search">Search languages</string>
+    <string name="app_language_no_results">No languages match your search.</string>
+    <string name="link_notification_code">%1$s\nOn your phone, open Linked devices and choose Link with phone number.</string>
+    <string name="ui_no_release_notes">No release notes provided.</string>
+    <plurals name="sync_notification_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <plurals name="call_add_people_failed">
+        <item quantity="one">Couldn’t add %1$d person</item>
+        <item quantity="other">Couldn’t add %1$d people</item>
+    </plurals>
     <string name="app_name">whatsgo</string>
     <string name="ui_add_media">Add media</string>
     <string name="ui_add_status">Add status</string>

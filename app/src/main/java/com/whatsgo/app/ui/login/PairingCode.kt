@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.whatsgo.app.R
@@ -64,12 +65,12 @@ internal fun PairingPanel(
             Spacer(Modifier.width(8.dp))
             OutlinedTextField(
                 value = phone,
-                onValueChange = { input -> onPhone(input.filter { it.isDigit() }.take(15)) },
+                onValueChange = { input -> onPhone(input.mapNotNull(Char::digitToIntOrNull).take(15).joinToString("")) },
                 placeholder = { Text(stringResource(R.string.ui_phone_number)) },
                 singleLine = true,
                 enabled = enabled,
                 isError = error != null,
-                textStyle = MaterialTheme.typography.titleLarge,
+                textStyle = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Ltr),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.weight(1f).heightIn(min = 64.dp)

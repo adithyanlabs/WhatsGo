@@ -17,13 +17,14 @@ import (
 )
 
 type activeCall struct {
-	call        *meowcaller.Call
-	source      atomic.Pointer[kotlinAudioSource]
-	group       atomic.Bool // >= 2 remote participants: per-participant video, not the 1:1 sink
-	audioFrames chan []byte
-	audioDone   chan struct{}
-	audioClose  sync.Once
-	audioDrops  atomic.Int64
+	call               *meowcaller.Call
+	source             atomic.Pointer[kotlinAudioSource]
+	group              atomic.Bool // >= 2 remote participants: per-participant video, not the 1:1 sink
+	audioFrames        chan []byte
+	audioDone          chan struct{}
+	audioClose         sync.Once
+	audioDrops         atomic.Int64
+	voicemailTakenOver atomic.Bool
 }
 
 var audioBufferPool = sync.Pool{New: func() any { return make([]byte, 0, 2048) }}
@@ -43,14 +44,7 @@ func (c *Client) newActiveCall(call *meowcaller.Call) *activeCall {
 					}
 				}
 			case frame := <-ac.audioFrames:
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							c.log.Errorf("audio callback panic: %v", r)
-						}
-					}()
-					c.cb.OnCallAudioFrame(call.ID(), frame)
-				}()
+				c.deliverCallAudio(call.ID(), frame)
 				audioBufferPool.Put(frame[:0])
 			}
 		}
@@ -58,11 +52,20 @@ func (c *Client) newActiveCall(call *meowcaller.Call) *activeCall {
 	return ac
 }
 
+func (c *Client) deliverCallAudio(callID string, frame []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			c.log.Errorf("audio callback panic: %v", r)
+		}
+	}()
+	c.cb.OnCallAudioFrame(callID, frame)
+}
+
 func (ac *activeCall) stopAudio() {
 	ac.audioClose.Do(func() { close(ac.audioDone) })
 }
 
-func (ac *activeCall) sendAudio(frame []float32) {
+func (ac *activeCall) sendAudio(c *Client, frame []float32, capture bool) {
 	select {
 	case <-ac.audioDone:
 		return
@@ -81,6 +84,11 @@ func (ac *activeCall) sendAudio(frame []float32) {
 			sample = -1
 		}
 		binary.LittleEndian.PutUint16(buffer[i*2:], uint16(int16(sample*32767)))
+	}
+	if capture {
+		c.deliverCallAudio(ac.call.ID(), buffer)
+		audioBufferPool.Put(buffer[:0])
+		return
 	}
 	select {
 	case <-ac.audioDone:
@@ -431,9 +439,9 @@ func (c *Client) InitiateCall(jid string, isVideo bool) (string, error) {
 		return "", stableError(err)
 	}
 	ac := c.newActiveCall(call)
-	ac.source.Store(newKotlinAudioSource(call.ID()))
+	ac.source.Store(newKotlinAudioSource(false, true))
 	c.calls.Store(call.ID(), ac)
-	call.Receive(&kotlinAudioSink{call: ac})
+	call.Receive(&kotlinAudioSink{client: c, call: ac})
 	call.Play(ac.source.Load())
 	c.wireCall(ac)
 	id := call.ID()
@@ -445,11 +453,28 @@ func (c *Client) InitiateCall(jid string, isVideo bool) (string, error) {
 }
 
 func (c *Client) AnswerCall(callID string) error {
+	return c.answerCall(callID, false, true)
+}
+
+func (c *Client) AnswerVoicemailCall(callID string, recordImmediately bool) error {
+	return c.answerCall(callID, true, recordImmediately)
+}
+
+func (c *Client) answerCall(callID string, voicemail, recordImmediately bool) error {
 	c.log.Warnf("call %s: answer requested", callID)
 	err := c.withCall(callID, func(ac *activeCall) error {
-		ac.source.Store(newKotlinAudioSource(callID))
-		ac.call.Receive(&kotlinAudioSink{call: ac})
-		ac.call.Play(ac.source.Load())
+		source := newKotlinAudioSource(voicemail, recordImmediately)
+		ac.source.Store(source)
+		if voicemail && ac.voicemailTakenOver.Load() {
+			source.stopVoicemail()
+		}
+		sink := &kotlinAudioSink{client: c, call: ac}
+		if voicemail {
+			ac.call.Receive(&voicemailAudioSink{kotlinAudioSink: sink, source: source})
+		} else {
+			ac.call.Receive(sink)
+		}
+		ac.call.Play(source)
 		c.log.Warnf("call %s: phase before answer is %s", callID, phaseString(ac.call.State()))
 		return ac.call.Answer()
 	})
@@ -527,6 +552,58 @@ func (c *Client) PushCallAudioFrame(callID string, pcm []byte) {
 	ac.source.Load().PushFrame(pcm16ToFloat32(pcm))
 }
 
+// VoicemailPromptListener observes greeting PCM successfully sent to the relay.
+type VoicemailPromptListener interface {
+	OnGreetingSent(bytes int64)
+}
+
+// PlayCallVoicemailPrompt plays the greeting and beep on consecutive sender
+// ticks and waits for the outgoing prompt to end or be cancelled.
+func (c *Client) PlayCallVoicemailPrompt(callID string, greeting, beep []byte, listener VoicemailPromptListener) bool {
+	ac, ok := c.loadCall(callID)
+	if !ok {
+		return false
+	}
+	source := ac.source.Load()
+	if source == nil || source.voicemailDone == nil {
+		return false
+	}
+	greetingSamples := len(greeting) / 2
+	samples := greetingSamples + len(beep)/2
+	if samples == 0 {
+		return true
+	}
+	prompt := &voicemailPrompt{
+		pcm:             make([]float32, (samples+meowcaller.FrameSamples-1)/meowcaller.FrameSamples*meowcaller.FrameSamples),
+		greetingSamples: greetingSamples,
+		listener:        listener,
+		done:            make(chan struct{}),
+	}
+	copy(prompt.pcm, pcm16ToFloat32(greeting))
+	copy(prompt.pcm[greetingSamples:], pcm16ToFloat32(beep))
+	if !source.prompt.CompareAndSwap(nil, prompt) {
+		return false
+	}
+	defer source.prompt.CompareAndSwap(prompt, nil)
+	select {
+	case <-source.closed:
+		return false
+	case <-source.voicemailDone:
+		return false
+	case <-prompt.done:
+		return true
+	}
+}
+
+func (c *Client) StopCallVoicemailPrompt(callID string) {
+	if ac, ok := c.loadCall(callID); ok {
+		ac.voicemailTakenOver.Store(true)
+		if source := ac.source.Load(); source != nil {
+			source.stopVoicemail()
+		}
+	}
+}
+
 func (c *Client) loadCall(callID string) (*activeCall, bool) {
 	v, ok := c.calls.Load(callID)
 	if !ok {
@@ -583,23 +660,57 @@ func pcm16ToFloat32(buf []byte) []float32 {
 }
 
 type kotlinAudioSink struct {
-	call *activeCall
+	client *Client
+	call   *activeCall
 }
 
 func (s *kotlinAudioSink) WriteFrame(frame []float32) error {
-	s.call.sendAudio(frame)
+	s.call.sendAudio(s.client, frame, false)
 	return nil
 }
 func (s *kotlinAudioSink) Close() error { return nil }
 
-type kotlinAudioSource struct {
-	callID string
-	inbox  chan []float32
-	closed chan struct{}
+type voicemailAudioSink struct {
+	*kotlinAudioSink
+	source *kotlinAudioSource
 }
 
-func newKotlinAudioSource(callID string) *kotlinAudioSource {
-	return &kotlinAudioSource{callID: callID, inbox: make(chan []float32, 4), closed: make(chan struct{})}
+func (s *voicemailAudioSink) CaptureAudioFrame(receivedAt time.Time, frame []float32) {
+	if !s.source.recordImmediately && !s.call.voicemailTakenOver.Load() {
+		start := s.source.recordAfter.Load()
+		if start == nil || receivedAt.Before(*start) {
+			return
+		}
+	}
+	s.call.sendAudio(s.client, frame, true)
+}
+
+type voicemailPrompt struct {
+	pcm             []float32
+	greetingSamples int
+	listener        VoicemailPromptListener
+	done            chan struct{}
+	sentSamples     int // owned by the media sender
+}
+
+type kotlinAudioSource struct {
+	inbox             chan []float32
+	closed            chan struct{}
+	closeOnce         sync.Once
+	voicemailDone     chan struct{}
+	voicemailOnce     sync.Once
+	recordImmediately bool
+	recordAfter       atomic.Pointer[time.Time]
+	prompt            atomic.Pointer[voicemailPrompt]
+}
+
+func newKotlinAudioSource(voicemail, recordImmediately bool) *kotlinAudioSource {
+	source := &kotlinAudioSource{inbox: make(chan []float32, 4), closed: make(chan struct{})}
+	if voicemail {
+		source.voicemailDone = make(chan struct{})
+		source.recordImmediately = recordImmediately
+	}
+	return source
 }
 
 func (s *kotlinAudioSource) PushFrame(frame []float32) {
@@ -611,19 +722,55 @@ func (s *kotlinAudioSource) PushFrame(frame []float32) {
 
 func (s *kotlinAudioSource) ReadFrame() ([]float32, error) {
 	select {
-	case frame := <-s.inbox:
-		return frame, nil
 	case <-s.closed:
 		return nil, errCallClosed
+	default:
+	}
+	select {
+	case <-s.voicemailDone:
+	default:
+		if prompt := s.prompt.Load(); prompt != nil {
+			if prompt.sentSamples < len(prompt.pcm) {
+				return prompt.pcm[prompt.sentSamples : prompt.sentSamples+meowcaller.FrameSamples], nil
+			}
+			// This tick follows the final successfully sent frame. Use the receive
+			// timestamp to also exclude packets already queued for decoding.
+			if s.prompt.CompareAndSwap(prompt, nil) {
+				start := time.Now()
+				s.recordAfter.Store(&start)
+				close(prompt.done)
+			}
+		}
+	}
+	select {
+	case frame := <-s.inbox:
+		return frame, nil
+	default:
+		// The player sends silence when neither the microphone nor the prompt is ready.
+		return nil, nil
+	}
+}
+
+func (s *kotlinAudioSource) AudioFrameSent(frame []float32) {
+	prompt := s.prompt.Load()
+	if prompt == nil || prompt.sentSamples >= len(prompt.pcm) || &frame[0] != &prompt.pcm[prompt.sentSamples] {
+		return
+	}
+	previous := prompt.sentSamples
+	prompt.sentSamples += len(frame)
+	if prompt.listener != nil && previous < prompt.greetingSamples {
+		prompt.listener.OnGreetingSent(int64(min(prompt.sentSamples, prompt.greetingSamples) * 2))
+	}
+}
+
+func (s *kotlinAudioSource) stopVoicemail() {
+	if s.voicemailDone != nil {
+		s.voicemailOnce.Do(func() { close(s.voicemailDone) })
 	}
 }
 
 func (s *kotlinAudioSource) Close() error {
-	select {
-	case <-s.closed:
-	default:
-		close(s.closed)
-	}
+	s.closeOnce.Do(func() { close(s.closed) })
 	return nil
 }
 

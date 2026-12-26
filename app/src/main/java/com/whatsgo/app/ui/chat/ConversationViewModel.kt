@@ -46,6 +46,7 @@ import com.whatsgo.app.R
 import com.whatsgo.app.data.media.VoicePlayer
 
 import android.app.Application
+import androidx.core.content.ContextCompat
 import com.whatsgo.app.ui.chat.models.reactionChips
 import com.whatsgo.app.ui.chat.models.stickerChips
 import com.whatsgo.app.core.ViewOnceContent
@@ -165,7 +166,8 @@ class ConversationViewModel(
     private val settingsRepo: SettingsRepository,
     val voicePlayer: VoicePlayer
 ) : AndroidViewModel(app) {
-    private fun str(id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
+    private fun str(id: Int, vararg args: Any): String =
+        ContextCompat.getContextForLanguage(getApplication<Application>()).getString(id, *args)
     val draft = TextFieldState()
 
     private val dismissedPreview = MutableStateFlow<String?>(null)
@@ -1033,7 +1035,7 @@ class ConversationViewModel(
     }
 
     private fun statusFrom(online: Boolean, lastSeen: Long): String? {
-        val ctx = getApplication<Application>()
+        val ctx = ContextCompat.getContextForLanguage(getApplication<Application>())
         return when {
             online -> ctx.getString(com.whatsgo.app.R.string.ui_online)
             lastSeen > 0L -> TimeFormatter.lastSeen(ctx, lastSeen * 1000)
@@ -1126,7 +1128,7 @@ class ConversationViewModel(
         viewModelScope.launch {
             // what could not be sent stays queued, so the button stays for another try
             if (!receiptGate.run(chat) { session.sendPendingChatReceipts(chat) }) {
-                _toasts.emit(getApplication<Application>().getString(R.string.ui_couldn_t_send_read_receipt))
+                _toasts.emit(str(R.string.ui_couldn_t_send_read_receipt))
             }
         }
     }
@@ -1664,8 +1666,9 @@ class ConversationViewModel(
 
     fun toggleVoice(message: ChatMessage) {
         val media = message.media ?: return
-        if (media.isDownloaded) voicePlayer.toggle(message.messageId, media.urlOrPath)
-        else downloadMedia(message)
+        if (media.isDownloaded) {
+            voicePlayer.toggle(message.messageId, media.urlOrPath, isVoiceNote = media.type == MediaType.VOICE)
+        } else downloadMedia(message)
     }
 
     /** Auto-download switches, by setting key (see [AutoDownload]). */

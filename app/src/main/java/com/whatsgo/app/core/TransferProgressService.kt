@@ -43,7 +43,7 @@ abstract class TransferProgressService : Service() {
     protected abstract fun cancelAll(session: ChatSession)
     /** Bytes in each transfer, by the ids of [progress]. */
     protected abstract fun sizes(session: ChatSession): Map<String, Long>
-    protected abstract fun title(count: Int): String
+    protected abstract fun title(context: Context, count: Int): String
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -100,6 +100,7 @@ abstract class TransferProgressService : Service() {
     private fun nm() = getSystemService(NotificationManager::class.java)
 
     private fun build(m: Map<String, Int>): Notification {
+        val localized = ContextCompat.getContextForLanguage(this)
         val n = m.size
         // weighted by size once every file's size is known
         val bytes = transferred(m)
@@ -124,11 +125,11 @@ abstract class TransferProgressService : Service() {
 
         return NotificationCompat.Builder(this, channelId)
             .setSmallIcon(smallIcon)
-            .setContentTitle(title(n.coerceAtLeast(1)))
+            .setContentTitle(title(localized, n.coerceAtLeast(1)))
             .setContentText(
-                if (avg > 0) listOfNotNull("$avg%", bytes?.let { bytesLabel(this, it.first, it.second) })
+                if (avg > 0) listOfNotNull(localized.getString(R.string.ui_percent_x, avg), bytes?.let { bytesLabel(localized, it.first, it.second) })
                     .joinToString(" · ")
-                else getString(R.string.ui_preparing)
+                else localized.getString(R.string.ui_preparing)
             )
             .setProgress(100, avg, avg == 0)
             .setOngoing(true)
@@ -137,7 +138,7 @@ abstract class TransferProgressService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(open)
-            .addAction(0, getString(R.string.ui_cancel), cancel)
+            .addAction(0, localized.getString(R.string.ui_cancel), cancel)
             .build()
     }
 
@@ -159,7 +160,7 @@ abstract class TransferProgressService : Service() {
         val nm = nm()
         if (nm.getNotificationChannel(channelId) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(channelId, getString(channelNameRes), NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(channelId, ContextCompat.getString(this, channelNameRes), NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -183,9 +184,9 @@ class SendProgressService : TransferProgressService() {
     override fun progress(session: ChatSession) = session.uploadProgress
     override fun sizes(session: ChatSession) = session.uploadSizes
     override fun cancelAll(session: ChatSession) = session.cancelAllUploads()
-    override fun title(count: Int): String =
-        if (count <= 1) getString(R.string.ui_sending_file)
-        else resources.getQuantityString(R.plurals.ui_sending_files, count, count)
+    override fun title(context: Context, count: Int): String =
+        if (count <= 1) context.getString(R.string.ui_sending_file)
+        else context.resources.getQuantityString(R.plurals.ui_sending_files, count, count)
 
     companion object {
         fun start(context: Context) = start(context, SendProgressService::class.java)
@@ -202,9 +203,9 @@ class DownloadProgressService : TransferProgressService() {
     override fun progress(session: ChatSession) = session.downloadProgress
     override fun sizes(session: ChatSession) = session.downloadSizes
     override fun cancelAll(session: ChatSession) = session.cancelAllDownloads()
-    override fun title(count: Int): String =
-        if (count <= 1) getString(R.string.ui_downloading_file)
-        else resources.getQuantityString(R.plurals.ui_downloading_files, count, count)
+    override fun title(context: Context, count: Int): String =
+        if (count <= 1) context.getString(R.string.ui_downloading_file)
+        else context.resources.getQuantityString(R.plurals.ui_downloading_files, count, count)
 
     companion object {
         fun start(context: Context) = start(context, DownloadProgressService::class.java)

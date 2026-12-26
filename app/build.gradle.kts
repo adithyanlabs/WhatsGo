@@ -127,6 +127,7 @@ tasks.configureEach {
 }
 
 dependencies {
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.compose.runtime.annotation)
     implementation(files("libs/engine.aar"))
     implementation(libs.androidx.room.runtime)

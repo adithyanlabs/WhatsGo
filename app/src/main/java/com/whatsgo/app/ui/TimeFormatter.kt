@@ -3,6 +3,7 @@ package com.whatsgo.app.ui
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.core.os.ConfigurationCompat
 import com.whatsgo.app.R
 import java.util.Calendar
 import java.util.Date
@@ -23,7 +24,7 @@ object TimeFormatter {
         return when (val days = daysBetween(epochMs, nowMs)) {
             0L -> clock(context, epochMs)
             1L -> context.getString(R.string.ui_yesterday)
-            in 2L..6L -> skeleton("EEE", epochMs)
+            in 2L..6L -> skeleton(context, "EEE", epochMs)
             else -> if (days < 0L) clock(context, epochMs) else DateFormat.getDateFormat(context).format(Date(epochMs))
         }
     }
@@ -33,8 +34,8 @@ object TimeFormatter {
         when (daysBetween(epochMs, nowMs)) {
             0L -> context.getString(R.string.ui_today)
             1L -> context.getString(R.string.ui_yesterday)
-            in 2L..6L -> skeleton("EEEE", epochMs)
-            else -> date(epochMs)
+            in 2L..6L -> skeleton(context, "EEEE", epochMs)
+            else -> date(context, epochMs)
         }
 
     /** "last seen today at 2:05 PM" style presence subtitle. */
@@ -43,7 +44,7 @@ object TimeFormatter {
         return when (daysBetween(epochMs, nowMs)) {
             0L -> context.getString(R.string.ui_last_seen_today, time)
             1L -> context.getString(R.string.ui_last_seen_yesterday, time)
-            else -> context.getString(R.string.ui_last_seen_on, date(epochMs), time)
+            else -> context.getString(R.string.ui_last_seen_on, date(context, epochMs), time)
         }
     }
 
@@ -59,7 +60,7 @@ object TimeFormatter {
     }
 
     /** Medium date without time, e.g. "3 Mar 2026". */
-    fun date(epochMs: Long): String = skeleton("dMMMyyyy", epochMs)
+    fun date(context: Context, epochMs: Long): String = skeleton(context, "dMMMyyyy", epochMs)
 
     /** Date and time with seconds, for message info. */
     fun dateTime(context: Context, epochMs: Long): String =
@@ -68,8 +69,8 @@ object TimeFormatter {
             DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME
         )
 
-    private fun skeleton(pattern: String, epochMs: Long): String {
-        val locale = Locale.getDefault()
+    private fun skeleton(context: Context, pattern: String, epochMs: Long): String {
+        val locale = ConfigurationCompat.getLocales(context.resources.configuration)[0] ?: Locale.getDefault()
         return java.text.SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, pattern), locale).format(Date(epochMs))
     }
 

@@ -65,7 +65,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whatsgo.app.R
@@ -98,6 +100,7 @@ fun LoginScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val reduced = rememberReducedMotion()
+    val slideDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val loginViewModel: LoginViewModel = appViewModel()
     LaunchedEffect(Unit) {
         runCatching { HistorySyncService.start(context) }
@@ -117,7 +120,7 @@ fun LoginScreen(
     var code by rememberSaveable { mutableStateOf<String?>(null) }
     var connecting by rememberSaveable { mutableStateOf(false) }
     var copied by rememberSaveable { mutableStateOf(false) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by rememberSaveable { mutableStateOf<Int?>(null) }
 
     /** Stops whatever linking is under way and clears what it showed. */
     fun reset() {
@@ -147,7 +150,7 @@ fun LoginScreen(
                 Log.e("LoginScreen", "login error: ${current.message}")
                 if (connecting) {
                     connecting = false
-                    error = friendlyPairingError(context, current.message)
+                    error = friendlyPairingError(current.message)
                 }
                 val timedOut = current.message == "qr_timeout" || current.message.startsWith("E_QR_TIMEOUT")
                 if (timedOut && (qrState == QrState.LOADING || qrState == QrState.READY)) qrState = QrState.EXPIRED
@@ -302,11 +305,11 @@ fun LoginScreen(
             AnimatedContent(
                 targetState = method,
                 transitionSpec = {
-                    val forward = targetState.ordinal > initialState.ordinal
+                    val direction = if (targetState.ordinal > initialState.ordinal) slideDirection else -slideDirection
                     if (reduced) fadeIn(effectsDefault()) togetherWith fadeOut(effectsFast())
-                    else (slideInHorizontally(spatialDefault()) { if (forward) it / 4 else -it / 4 } +
+                    else (slideInHorizontally(spatialDefault()) { direction * it / 4 } +
                         fadeIn(effectsDefault())) togetherWith
-                        (slideOutHorizontally(spatialDefault()) { if (forward) -it / 4 else it / 4 } +
+                        (slideOutHorizontally(spatialDefault()) { -direction * it / 4 } +
                             fadeOut(effectsFast()))
                 },
                 label = "link-method"
@@ -320,7 +323,7 @@ fun LoginScreen(
                         phone = phone,
                         onPhone = { phone = it; error = null },
                         enabled = !connecting,
-                        error = error
+                        error = error?.let { stringResource(it) }
                     )
                 }
             }
@@ -384,24 +387,22 @@ private fun Steps(steps: List<Int>) {
     }
 }
 
-private fun friendlyPairingError(context: Context, raw: String): String {
+private fun friendlyPairingError(raw: String): Int {
     val msg = raw.lowercase()
-    return context.getString(
-        when {
-            "429" in msg || "rate-overlimit" in msg || "rate limit" in msg ->
-                R.string.ui_too_many_attempts_whatsapp_temporarily_blocke
-            "timeout" in msg || "timed out" in msg -> R.string.ui_request_timed_out_check_your_internet
-            "network" in msg || "connect" in msg || "dial" in msg || "no such host" in msg ->
-                R.string.ui_can_t_reach_whatsapp_check_your
-            "phone" in msg || "invalid" in msg || "400" in msg -> R.string.ui_whatsapp_rejected_this_number_check_country
-            else -> R.string.ui_couldn_t_generate_a_pairing_code
-        }
-    )
+    return when {
+        "429" in msg || "rate-overlimit" in msg || "rate limit" in msg ->
+            R.string.ui_too_many_attempts_whatsapp_temporarily_blocke
+        "timeout" in msg || "timed out" in msg -> R.string.ui_request_timed_out_check_your_internet
+        "network" in msg || "connect" in msg || "dial" in msg || "no such host" in msg ->
+            R.string.ui_can_t_reach_whatsapp_check_your
+        "phone" in msg || "invalid" in msg || "400" in msg -> R.string.ui_whatsapp_rejected_this_number_check_country
+        else -> R.string.ui_couldn_t_generate_a_pairing_code
+    }
 }
 
 private fun copyCode(context: Context, code: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("Pairing code", code))
+    clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.login_pairing_code), code))
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Toast.makeText(context, context.getString(R.string.ui_code_copied), Toast.LENGTH_SHORT).show()
     }

@@ -2,6 +2,9 @@ package com.whatsgo.app.ui.chat
 
 import android.text.format.DateUtils
 import android.content.Intent
+import android.icu.text.CompactDecimalFormat
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.os.ConfigurationCompat
 import androidx.compose.runtime.saveable.rememberSaveable
 
 import com.whatsgo.app.ui.components.AvatarFallback
@@ -29,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,6 +57,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.whatsgo.app.core.db.ChannelEntity
 import java.util.Locale
+import java.text.NumberFormat
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalContext
@@ -356,7 +361,7 @@ fun ChatProfileSheet(
                 subtitle = timerLabel(androidx.compose.ui.platform.LocalResources.current, ephemeralSeconds),
                 position = 1, count = 2,
                 onClick = { showTimer = true }
-            ) { Icon(Icons.Filled.ChevronRight, null, tint = cs.onSurfaceVariant) }
+            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant) }
 
             SectionLabel(stringResource(R.string.ui_privacy))
             GroupRow(
@@ -629,7 +634,7 @@ private fun ProfileActionCard(
             }
 
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier.size(18.dp)
@@ -638,10 +643,11 @@ private fun ProfileActionCard(
     }
 }
 
-fun formatCount(n: Long): String = when {
-    n >= 1_000_000 -> String.format(Locale.US, "%.1fM", n / 1_000_000.0).replace(".0M", "M")
-    n >= 1_000 -> String.format(Locale.US, "%.1fK", n / 1_000.0).replace(".0K", "K")
-    else -> n.toString()
+@Composable
+fun formatCount(n: Long): String {
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ENGLISH
+    val format = remember(locale) { CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT) }
+    return format.format(n)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -737,7 +743,10 @@ fun ChannelProfileSheet(
             ProfileActionCard(
                 icon = Icons.Filled.People,
                 title = stringResource(R.string.ui_followers),
-                subtitle = channel?.subscribers?.let { String.format(Locale.US, "%,d", it) } ?: "—",
+                subtitle = channel?.subscribers?.let {
+                    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ENGLISH
+                    NumberFormat.getIntegerInstance(locale).format(it)
+                } ?: "—",
                 onClick = { }
             )
 

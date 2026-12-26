@@ -41,7 +41,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -79,7 +79,7 @@ import com.whatsgo.app.core.PhoneFormatter
 import com.whatsgo.app.ui.updates.UpdateDialogs
 import com.whatsgo.app.ui.updates.UpdateViewModel
 import com.whatsgo.app.ui.theme.ThemeViewModel
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private var presenceJob: kotlinx.coroutines.Job? = null
     @Volatile private var themeReady = false
 

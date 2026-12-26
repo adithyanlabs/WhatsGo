@@ -48,12 +48,16 @@ fun SettingsScreen(
         SettingsSectionLabel(stringResource(R.string.ui_settings))
 
         val cats = SettingsRegistry.categories
+        val aboutIndex = cats.indexOfFirst { it.id == "about" }
+        val rowCount = cats.size + 1
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            cats.forEachIndexed { i, cat ->
+            cats.forEachIndexed { index, cat ->
+                if (index == aboutIndex) AppLanguageSetting(index = index, count = rowCount)
                 CategoryCard(
                     icon = cat.icon, title = stringResource(cat.title), subtitle = stringResource(cat.subtitle),
                     onClick = { onNavigateToCategory(cat.id) },
-                    index = i, count = cats.size
+                    index = if (index < aboutIndex) index else index + 1,
+                    count = rowCount
                 )
             }
         }

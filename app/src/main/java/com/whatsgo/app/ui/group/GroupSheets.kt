@@ -279,6 +279,7 @@ internal fun JoinRequestsSheet(
     onResolve: (JoinRequest, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     AppBottomSheet(onDismiss = onDismiss) {
         Column(Modifier.sheetPadding()) {
             SheetTitle(stringResource(R.string.ui_join_requests))
@@ -298,7 +299,7 @@ internal fun JoinRequestsSheet(
                             Column(Modifier.weight(1f)) {
                                 Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (request.requestedAt > 0) Text(
-                                    TimeFormatter.date(request.requestedAt * 1000),
+                                    TimeFormatter.date(context, request.requestedAt * 1000),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

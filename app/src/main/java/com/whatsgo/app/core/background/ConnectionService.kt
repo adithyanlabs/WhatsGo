@@ -41,7 +41,7 @@ class ConnectionService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, getString(R.string.background_channel), NotificationManager.IMPORTANCE_MIN)
+                NotificationChannel(CHANNEL, ContextCompat.getString(this, R.string.background_channel), NotificationManager.IMPORTANCE_MIN)
             )
         }
         val open = PendingIntent.getActivity(
@@ -49,7 +49,7 @@ class ConnectionService : Service() {
         )
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(com.whatsgo.app.R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.background_running))
+            .setContentTitle(ContextCompat.getString(this, R.string.background_running))
             .setContentIntent(open)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)

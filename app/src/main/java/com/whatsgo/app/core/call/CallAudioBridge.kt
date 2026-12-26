@@ -154,13 +154,16 @@ object CallAudioBridge {
     }
 
 
-    @Volatile var tap: ((ByteArray) -> Unit)? = null
-    @Volatile var peerTap: ((ByteArray) -> Unit)? = null
+    private val peerTapLock = Any()
+    private var peerTap: ((ByteArray) -> Unit)? = null
     @Volatile var micTap: ((ByteArray) -> Unit)? = null
 
+    internal fun updatePeerTap(update: () -> ((ByteArray) -> Unit)?) {
+        synchronized(peerTapLock) { peerTap = update() }
+    }
+
     fun playbackFrame(pcm: ByteArray) {
-        tap?.invoke(pcm)
-        peerTap?.invoke(pcm)
+        synchronized(peerTapLock) { peerTap?.invoke(pcm) }
         playbackFrames?.trySend(pcm)
     }
 

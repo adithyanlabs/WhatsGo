@@ -1,0 +1,79 @@
+--- a/engine_media.go
++++ b/engine_media.go
+@@ -791,9 +791,12 @@
+ 			case <-ticker.C:
+ 			}
+ 			frame := silence
+-			if player, _ := callPlayerSink(call); player != nil {
++			player, _ := callPlayerSink(call)
++			pulledAudio := false
++			if player != nil {
+ 				if f := player.nextFrame(); f != nil && (call == nil || !call.IsMuted()) {
+ 					frame = f
++					pulledAudio = true
+ 				}
+ 			}
+ 			payload, err := enc.Encode(frame)
+@@ -811,6 +814,9 @@
+ 			if _, err := ch.Send(packet); err != nil {
+ 				return
+ 			}
++			if pulledAudio {
++				player.audioFrameSent(frame)
++			}
+ 			if txCount++; txCount == 1 {
+ 				log.Info().Int("bytes", len(packet)).Msg("first RTP sent to relay, outbound media flowing")
+ 				e.c.diag.Emit("meta", map[string]any{"event": "first_rtp_sent", "call_id": callID, "bytes": len(packet)})
+@@ -1038,6 +1044,7 @@
+ 		if err != nil {
+ 			return fmt.Errorf("relay recv: %w", err)
+ 		}
++		receivedAt := time.Now()
+ 		currentRosterGeneration, activeReceivers := audioReceivers.ActiveReceiverSnapshot()
+ 		if !hasRosterGeneration || currentRosterGeneration != rosterGeneration {
+ 			for receiver, state := range videoReceiveStates {
+@@ -1342,12 +1349,19 @@
+ 			audioMixer.Add(audio.ParticipantID, audio.PCM)
+ 		} else {
+ 			_, sink := callPlayerSink(call)
+-			playoutStarted, playoutErr := audioPlayout.Push(audio.Timestamp, audio.PCM, sink)
+-			if playoutErr != nil {
+-				log.Warn().Err(playoutErr).Msg("failed to write timestamp-aligned WhatsApp audio")
+-			}
+-			if playoutStarted {
+-				log.Info().Int("prefill_ms", audioPlayoutPrefillSamples*1000/SampleRate).Msg("started timestamp-aligned inbound audio playout")
++			// An optional capture sink consumes decoded packets at the receive boundary,
++			// before the playout buffer can carry audio across a recording gate.
++			capture, captures := sink.(interface{ CaptureAudioFrame(time.Time, []float32) })
++			if captures {
++				capture.CaptureAudioFrame(receivedAt, audio.PCM)
++			} else {
++				playoutStarted, playoutErr := audioPlayout.Push(audio.Timestamp, audio.PCM, sink)
++				if playoutErr != nil {
++					log.Warn().Err(playoutErr).Msg("failed to write timestamp-aligned WhatsApp audio")
++				}
++				if playoutStarted {
++					log.Info().Int("prefill_ms", audioPlayoutPrefillSamples*1000/SampleRate).Msg("started timestamp-aligned inbound audio playout")
++				}
+ 			}
+ 		}
+ 		if playoutLocked {
+--- a/player.go
++++ b/player.go
+@@ -102,6 +102,16 @@
+ 	p.mu.Unlock()
+ }
+ 
++// audioFrameSent notifies sources that track successful relay writes.
++func (p *Player) audioFrameSent(frame []float32) {
++	p.mu.Lock()
++	src := p.src
++	p.mu.Unlock()
++	if observer, ok := src.(interface{ AudioFrameSent([]float32) }); ok {
++		observer.AudioFrameSent(frame)
++	}
++}
++
+ // nextFrame is pulled by the engine's send loop each frame interval. It returns
+ // exactly FrameSamples samples, or nil to send silence (idle, paused, between
+ // sources, or a live source with nothing ready). Source frames of other lengths

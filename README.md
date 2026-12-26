@@ -123,10 +123,13 @@ If you like WhatsGo, consider starring the repository.
 
 Requirements: JDK 17, Android SDK and NDK, Go 1.26.5, gomobile and `patch`.
 
-The build script applies the fixes in `go/patches` to a copy of the WhatsApp library.
+The engine requires the [`whatsgo` branch of the `adithyanlabs/meowcaller` fork](https://github.com/adithyanlabs/meowcaller/tree/whatsgo).
+Clone it beside WhatsGo, or set `MEOWCALLER_DIR` to the absolute path of an existing checkout.
+The build script uses that checkout and applies the fixes in `go/patches` to a copy of HyperMeow.
 
 ```bash
 git clone https://github.com/adithyanlabs/WhatsGo.git
+git clone --branch whatsgo https://github.com/adithyanlabs/meowcaller.git
 cd WhatsGo
 tools/build_engine.sh -target=android/arm,android/arm64 -androidapi 24 -o ../app/libs/engine.aar
 ./gradlew assembleDebug
