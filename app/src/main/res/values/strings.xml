@@ -1468,4 +1468,11 @@ Voice note = plays like recorded message. Audio file = sent as attachment.</stri
     <string name="voicemail_record_from_body">Record only the message, or the whole call from the moment WhatsGo answers.</string>
     <string name="voicemail_record_after_beep">After the beep</string>
     <string name="voicemail_record_on_answer">When answered</string>
+    <string name="export_chat">Export chat</string>
+    <string name="export_chat_prompt">Save messages and reactions as an unencrypted ZIP. Include downloaded media?</string>
+    <string name="export_with_media">Include media</string>
+    <string name="export_no_media">Without media</string>
+    <string name="export_progress">Exporting chat…</string>
+    <string name="export_success">Chat exported</string>
+    <string name="export_failure">Couldn’t export chat. The ZIP may be incomplete.</string>
 </resources>

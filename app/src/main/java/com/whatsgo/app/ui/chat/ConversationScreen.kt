@@ -1,5 +1,6 @@
 package com.whatsgo.app.ui.chat
 
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.ui.layout.layout
@@ -275,6 +276,39 @@ fun ConversationScreen(
         chatJid.endsWith("@g.us") || channel != null || !viewModel.isOwnChat(chatJid) -> baseName
         baseName.endsWith(selfSuffix) -> baseName
         else -> selfName
+    }
+    var showExport by rememberSaveable(chatJid) { mutableStateOf(false) }
+    var includeMedia by rememberSaveable(chatJid) { mutableStateOf(false) }
+    val exporting by viewModel.exporting.collectAsStateWithLifecycle()
+    val saveZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) viewModel.exportChat(chatJid, uri, includeMedia)
+    }
+    fun chooseDestination(media: Boolean) {
+        showExport = false
+        includeMedia = media
+        val name = shownName.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").take(80)
+        saveZip.launch("WhatsGo - $name.zip")
+    }
+    if (showExport) {
+        AlertDialog(
+            onDismissRequest = { showExport = false },
+            title = { Text(stringResource(R.string.export_chat)) },
+            text = { Text(stringResource(R.string.export_chat_prompt)) },
+            confirmButton = {
+                TextButton(onClick = { chooseDestination(true) }) { Text(stringResource(R.string.export_with_media)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { chooseDestination(false) }) { Text(stringResource(R.string.export_no_media)) }
+            }
+        )
+    }
+    if (exporting) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.export_progress)) },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = {}
+        )
     }
     SideEffect { viewModel.setChatTitle(shownName, avatarPath) }
     val playingElsewhere = rememberNowPlaying(viewModel.voicePlayer, exceptChat = chatJid)
@@ -619,6 +653,7 @@ fun ConversationScreen(
                                     keyboardController?.hide()
                                     showMediaVisibility = true
                                 },
+                                onExportChat = { showExport = true },
                                 onWallpaperClick = {
                                     keyboardController?.hide()
                                     showWallpaperSheet = true
@@ -1270,6 +1305,7 @@ fun ConversationTopBar(
     onVideoCall: () -> Unit = {},
     /** False while calls are turned off: the call entries leave the menu. */
     callsEnabled: Boolean = true,
+    onExportChat: () -> Unit,
     onWallpaperClick: () -> Unit = {},
     onMediaVisibilityClick: () -> Unit = {},
     onChatScreenSettings: () -> Unit = {},
@@ -1485,6 +1521,14 @@ fun ConversationTopBar(
                                     onClick = {
                                         moreExpanded = false
                                         onMediaVisibilityClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.export_chat), style = MaterialTheme.typography.labelLarge) },
+                                    leadingIcon = { Icon(Icons.Filled.Archive, contentDescription = null) },
+                                    onClick = {
+                                        moreExpanded = false
+                                        onExportChat()
                                     }
                                 )
                                 DropdownMenuItem(

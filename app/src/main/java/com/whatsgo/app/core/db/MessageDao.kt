@@ -33,6 +33,39 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE chatJid = :chatJid ORDER BY timestamp ASC, rowid ASC")
     fun messagesForChat(chatJid: String): Flow<List<MessageEntity>>
 
+    // Page in transcript order without loading thumbnails, waveforms or media keys.
+    data class ExportMessage(
+        val position: Long, val messageId: String, val timestamp: Long, val fromMe: Boolean,
+        val senderJid: String, val senderName: String?, val text: String, val isDeleted: Boolean,
+        val mediaType: String?, val mediaCaption: String?, val mediaLocalPath: String?,
+        val mediaFileName: String?, val pollOptions: String?
+    )
+
+    @Query("""SELECT m.rowid AS position, m.messageId, m.timestamp, m.fromMe,
+        m.senderJid, c.name AS senderName, m.text, m.isDeleted, m.mediaType,
+        m.mediaCaption, m.mediaLocalPath, m.mediaFileName, m.pollOptions
+        FROM messages m LEFT JOIN contacts c ON c.jid = m.senderJid
+        WHERE m.chatJid = :chatJid AND m.timestamp >= :time
+        AND (m.timestamp > :time OR m.rowid > :position)
+        ORDER BY m.timestamp, m.rowid LIMIT 250""")
+    suspend fun exportPage(chatJid: String, time: Long, position: Long): List<ExportMessage>
+
+    data class ExportReaction(
+        val messageId: String, val timestamp: Long, val reactorJid: String,
+        val name: String?, val emoji: String?, val stickerPath: String?
+    )
+
+    @Query("""SELECT r.messageId, r.timestamp, r.reactorJid, c.name, r.emoji, NULL AS stickerPath
+        FROM reactions r LEFT JOIN contacts c ON c.jid = r.reactorJid
+        WHERE r.messageId IN (:ids)
+        UNION ALL
+        SELECT x.targetId, x.timestamp, x.reactorJid, c.name, NULL, s.localPath
+        FROM sticker_reactions x LEFT JOIN contacts c ON c.jid = x.reactorJid
+        LEFT JOIN stickers s ON s.id = x.stickerId
+        WHERE x.targetId IN (:ids)
+        ORDER BY timestamp""")
+    suspend fun exportReactions(ids: List<String>): List<ExportReaction>
+
     @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE chatJid = :chatJid)")
     suspend fun hasChat(chatJid: String): Boolean
 

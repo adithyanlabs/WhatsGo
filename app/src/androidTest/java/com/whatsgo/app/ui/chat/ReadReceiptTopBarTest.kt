@@ -44,7 +44,7 @@ class ReadReceiptTopBarTest {
                     ConversationTopBar(
                         profile = ChatProfile("Weekend hiking group", "W", "Asha, Ben, Chen", false),
                         chatJid = "test@g.us", isGroup = true, onBack = {}, onProfileClick = {},
-                        receiptsPending = pending
+                        onExportChat = {}, receiptsPending = pending
                     )
                 }
             }

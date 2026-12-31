@@ -1209,6 +1209,30 @@ class ConversationViewModel(
     private val draftMentions = LinkedHashMap<String, String>()
     fun addMention(name: String, jid: String) { draftMentions[name] = jid }
 
+    private val _exporting = MutableStateFlow(false)
+    val exporting = _exporting.asStateFlow()
+
+    fun exportChat(chatJid: String, uri: Uri, withMedia: Boolean) {
+        if (!_exporting.compareAndSet(false, true)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val dao = db.messageDao()
+                val resolver = getApplication<Application>().contentResolver
+                val output = checkNotNull(resolver.openOutputStream(uri, "wt"))
+                exportChatZip(output, withMedia, { time, position ->
+                    dao.exportPage(chatJid, time, position)
+                }, dao::exportReactions)
+                _toasts.emit(str(R.string.export_success))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _toasts.emit(str(R.string.export_failure))
+            } finally {
+                _exporting.value = false
+            }
+        }
+    }
+
     // ---- reactions ----
     fun reactionsFor(messageId: String) = session.observeReactions(messageId)
 
